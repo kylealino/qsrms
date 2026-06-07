@@ -1,6 +1,17 @@
 <?php
 $this->request = \Config\Services::request();
 $this->db = \Config\Database::connect();
+
+// ==============================
+// AUTO-UPDATE EXPIRED MEMBERSHIPS
+// ==============================
+$this->db->query("
+    UPDATE tbl_memberships 
+    SET membership_status = 'Expired' 
+    WHERE membership_status = 'Active' 
+    AND membership_end_date < CURDATE()
+");
+
 $member_id = $this->request->getPostGet('member_id');
 $active_tab = $this->request->getPostGet('tab') ?: 'list';
 
@@ -35,7 +46,14 @@ $waiver_signed = 0;
 $terms_accepted = 0;
 
 if(!empty($member_id)) { 
-    $query = $this->db->query("SELECT * FROM tbl_members WHERE member_id = ?", [$member_id]);
+    // Get member basic info
+    $query = $this->db->query("
+        SELECT 
+            m.*
+        FROM tbl_members m
+        WHERE m.member_id = ?
+    ", [$member_id]);
+    
     $data = $query->getRowArray();
     if($data) {
         extract($data);
@@ -43,32 +61,93 @@ if(!empty($member_id)) {
     }
 }
 
+// Get membership history for the member with calculated status
+$membership_history = [];
+if(!empty($member_id)) {
+    $historyQuery = $this->db->query("
+        SELECT 
+            membership_plan,
+            membership_start_date,
+            membership_end_date,
+            membership_status,
+            created_at,
+            created_by,
+            CASE 
+                WHEN membership_status = 'Active' AND membership_end_date < CURDATE() THEN 'Expired'
+                WHEN membership_status = 'Pending' AND membership_end_date < CURDATE() THEN 'Expired'
+                ELSE membership_status
+            END as calculated_status
+        FROM tbl_memberships
+        WHERE member_id = ?
+        ORDER BY created_at DESC
+    ", [$member_id]);
+    
+    $membership_history = $historyQuery->getResultArray();
+}
+
 // ==============================
 // DASHBOARD CALCULATIONS
 // ==============================
 $total_members = $this->db->query("SELECT COUNT(*) as total FROM tbl_members")->getRow()->total;
-$active_members = $this->db->query("SELECT COUNT(*) as total FROM tbl_members WHERE membership_status = 'Active'")->getRow()->total;
-$expired_members = $this->db->query("SELECT COUNT(*) as total FROM tbl_members WHERE membership_status = 'Expired'")->getRow()->total;
-$pending_members = $this->db->query("SELECT COUNT(*) as total FROM tbl_members WHERE membership_status = 'Pending'")->getRow()->total;
-$expiring_soon = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM tbl_members 
-    WHERE membership_end_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)
-    AND membership_status = 'Active'
+
+// Get active members
+$active_members = $this->db->query("
+    SELECT COUNT(DISTINCT member_id) as total 
+    FROM tbl_memberships 
+    WHERE membership_status = 'Active' 
+    AND membership_end_date >= CURDATE()
 ")->getRow()->total;
 
-// Get members data for the list table
+// Get expired members (including those past end date)
+$expired_members = $this->db->query("
+    SELECT COUNT(DISTINCT member_id) as total 
+    FROM tbl_memberships 
+    WHERE membership_end_date < CURDATE() AND membership_status = 'Pending'
+
+")->getRow()->total;
+
+// Get pending members
+$pending_members = $this->db->query("
+    SELECT COUNT(DISTINCT member_id) as total 
+    FROM tbl_memberships 
+    WHERE membership_status = 'Pending'
+    AND membership_end_date >= CURDATE()
+")->getRow()->total;
+
+// Get expiring soon members
+$expiring_soon = $this->db->query("
+    SELECT COUNT(DISTINCT member_id) as total 
+    FROM tbl_memberships 
+    WHERE membership_end_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)
+    AND membership_status = 'Active'
+    AND membership_end_date >= CURDATE()
+")->getRow()->total;
+
+// Get members data for the list table with calculated status
 $membersdata = $this->db->query("
     SELECT 
-        member_id,
-        member_no,
-        first_name,
-        last_name,
-        mobile_number,
-        email,
-        membership_status
-    FROM tbl_members
-    ORDER BY member_id DESC
+        m.member_id,
+        m.member_no,
+        m.first_name,
+        m.last_name,
+        m.mobile_number,
+        m.email,
+        CASE 
+            WHEN ms.membership_status = 'Active' AND ms.membership_end_date < CURDATE() THEN 'Expired'
+            WHEN ms.membership_status = 'Pending' AND ms.membership_end_date < CURDATE() THEN 'Expired'
+            ELSE COALESCE(ms.membership_status, 'Pending')
+        END as membership_status
+    FROM tbl_members m
+    LEFT JOIN (
+        SELECT member_id, membership_status, membership_end_date, created_at
+        FROM tbl_memberships
+        WHERE (member_id, created_at) IN (
+            SELECT member_id, MAX(created_at)
+            FROM tbl_memberships
+            GROUP BY member_id
+        )
+    ) ms ON m.member_id = ms.member_id
+    ORDER BY m.member_id DESC
 ")->getResultArray();
 
 echo view('templates/myheader.php');
@@ -98,7 +177,7 @@ echo view('templates/myheader.php');
         background: var(--gray-50);
     }
 
-    /* Dashboard Cards - Matching Attendance Module */
+    /* Dashboard Cards */
     .attendance-card {
         background: #ffffff;
         border-radius: 20px;
@@ -466,6 +545,26 @@ echo view('templates/myheader.php');
         color: #d97706;
     }
     
+    /* Membership History Table */
+    .table-success-row {
+        background-color: #ecfdf5 !important;
+        border-left: 3px solid #10b981;
+    }
+    
+    .table-success-row td {
+        background-color: #ecfdf5 !important;
+    }
+    
+    .badge {
+        font-size: 10px;
+        padding: 3px 8px;
+        border-radius: 30px;
+    }
+    
+    .badge.bg-success {
+        background: #10b981 !important;
+    }
+    
     /* Action Icons */
     .nav-icon-hover {
         transition: all 0.2s;
@@ -494,7 +593,7 @@ echo view('templates/myheader.php');
         color: white;
     }
     
-    /* Progress Images Grid - FIXED: 2 COLUMNS AT A TIME */
+    /* Progress Images Grid */
     .progress-grid-2cols {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
@@ -563,7 +662,7 @@ echo view('templates/myheader.php');
         padding: 16px;
     }
     
-    /* Responsive: on mobile, switch to 1 column */
+    /* Responsive */
     @media (max-width: 768px) {
         .progress-grid-2cols {
             grid-template-columns: 1fr;
@@ -759,18 +858,21 @@ echo view('templates/myheader.php');
                                 $mid = $data['member_id'];
                                 $member_status = $data['membership_status'] ?? 'Pending';
                                 $status_class = '';
-                                if($member_status == 'Active') $status_class = 'status-active';
-                                elseif($member_status == 'Expired') $status_class = 'status-expired';
-                                else $status_class = 'status-pending';
+                                if($member_status == 'Active') {
+                                    $status_class = 'status-active';
+                                } elseif($member_status == 'Expired') {
+                                    $status_class = 'status-expired';
+                                } else {
+                                    $status_class = 'status-pending';
+                                }
                         ?>
                         <tr>
                             <td class="text-center align-middle">
                                 <div class="d-flex justify-content-center gap-2">
-                                    <a class="text-info nav-icon-hover fs-6" href="<?=site_url();?>membersmanagement?meaction=MAIN&member_id=<?=$mid?>" title="Edit Member">
-                                        <i class="ti ti-pencil" aria-hidden="true"></i>
-                                    </a>
-                                    <a class="text-success nav-icon-hover fs-6" href="<?=site_url();?>memberprofile?meaction=MAIN&member_id=<?=$mid?>" title="View Profile">
-                                        <i class="ti ti-eye" aria-hidden="true"></i>
+                                    <a class="text-info nav-icon-hover fs-6"
+                                    href="<?=site_url();?>membersmanagement?meaction=MAIN&member_id=<?=$mid?>"
+                                    title="Edit Member">
+                                        <i class="ti ti-pencil"></i>
                                     </a>
                                 </div>
                             </td>
@@ -907,73 +1009,100 @@ echo view('templates/myheader.php');
             </div>
         </div>
 
-        <div class="card mb-3 <?= (!empty($member_id) && $membership_status == 'Active') ? 'border-success shadow-sm' : ''; ?>">
+        <!-- Membership Details Card with History -->
+        <div class="card mb-3">
             <div class="card-body">
-                <h6 class="<?= (!empty($member_id) && $membership_status == 'Active') ? 'text-success' : ''; ?>">
+                <h6>
                     <i class="ti ti-id me-2"></i> Membership Details
                 </h6>
 
-                <?php if(empty($member_id) && $membership_status !== 'Active'): ?>
+                <?php if(empty($member_id)): ?>
                     <div class="alert alert-warning border-warning">
                         <div class="d-flex align-items-center">
                             <i class="ti ti-alert-circle fs-5 me-2"></i>
                             <div>
-                                <strong>No Active Membership Found</strong><br>
-                                Please transact the member's membership first in the 
-                                <b>POS Membership Module</b> before accessing membership details.
+                                <strong>New Member Registration</strong><br>
+                                After registration, please transact the member's membership in the 
+                                <b>POS Membership Module</b> to activate their subscription.
                             </div>
                         </div>
                     </div>
-                <?php elseif(!empty($member_id) && $membership_status == ''): ?>
+                <?php elseif(empty($membership_history)): ?>
                     <div class="alert alert-warning border-warning">
                         <div class="d-flex align-items-center">
                             <i class="ti ti-alert-circle fs-5 me-2"></i>
                             <div>
-                                <strong>No Active Membership Found</strong><br>
+                                <strong>No Membership Found</strong><br>
                                 Please transact the member's membership first in the 
                                 <b>POS Membership Module</b> before accessing membership details.
                             </div>
                         </div>
                     </div>
                 <?php else: ?>
-                    <div class="alert alert-success border-success">
-                        <div class="d-flex align-items-center">
-                            <i class="ti ti-circle-check fs-5 me-2"></i>
-                            <div>
-                                <strong>Membership Active</strong><br>
-                                This member currently has an active membership subscription.
+                    <!-- Membership History Table -->
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Plan</th>
+                                    <th>Start Date</th>
+                                    <th>End Date</th>
+                                    <th>Status</th>
+                                    <th>Date Purchased</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach($membership_history as $history): 
+                                    $is_active = ($history['calculated_status'] == 'Active' && strtotime($history['membership_end_date']) >= strtotime(date('Y-m-d')));
+                                    $row_class = $is_active ? 'table-success-row' : '';
+                                    $status = $history['calculated_status'];
+                                    $status_class = '';
+                                    if($status == 'Active') $status_class = 'status-active';
+                                    elseif($status == 'Expired') $status_class = 'status-expired';
+                                    else $status_class = 'status-pending';
+                                ?>
+                                <tr class="<?= $row_class; ?>">
+                                    <td>
+                                        <?= $history['membership_plan']; ?>
+                                        <?php if($is_active): ?>
+                                            <span class="badge bg-success ms-2">CURRENT</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td><?= date('M d, Y', strtotime($history['membership_start_date'])); ?></td>
+                                    <td><?= date('M d, Y', strtotime($history['membership_end_date'])); ?></td>
+                                    <td>
+                                        <span class="status-pill <?= $status_class; ?>"><?= $status; ?></span>
+                                    </td>
+                                    <td><?= date('M d, Y h:i A', strtotime($history['created_at'])); ?></td>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- Current Active Membership Summary -->
+                    <?php 
+                    $active_membership = null;
+                    foreach($membership_history as $history) {
+                        if($history['calculated_status'] == 'Active' && strtotime($history['membership_end_date']) >= strtotime(date('Y-m-d'))) {
+                            $active_membership = $history;
+                            break;
+                        }
+                    }
+                    ?>
+                    
+                    <?php if($active_membership): ?>
+                        <div class="alert alert-success mt-3">
+                            <div class="d-flex align-items-center">
+                                <i class="ti ti-circle-check fs-5 me-2"></i>
+                                <div>
+                                    <strong>Currently Active Membership</strong><br>
+                                    Plan: <?= $active_membership['membership_plan']; ?> | 
+                                    Valid until: <?= date('M d, Y', strtotime($active_membership['membership_end_date'])); ?>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                    <div class="row">
-                        <div class="col-md-3 mb-3">
-                            <label class="form-label">Membership Plan</label>
-                            <select class="form-control" id="membership_plan" disabled>
-                                <option value="">--select--</option>
-                                <option value="1 Month" <?= $membership_plan == '1 Month' ? 'selected' : '' ?>>1 Month</option>
-                                <option value="3 Months" <?= $membership_plan == '3 Months' ? 'selected' : '' ?>>3 Months</option>
-                                <option value="6 Months" <?= $membership_plan == '6 Months' ? 'selected' : '' ?>>6 Months</option>
-                                <option value="12 Months" <?= $membership_plan == '12 Months' ? 'selected' : '' ?>>12 Months</option>
-                            </select>
-                        </div>
-                        <div class="col-md-3 mb-3">
-                            <label class="form-label">Start Date</label>
-                            <input type="date" name="membership_start_date" id="start_date" class="form-control" value="<?=$membership_start_date;?>" disabled>
-                        </div>
-                        <div class="col-md-3 mb-3">
-                            <label class="form-label">End Date</label>
-                            <input type="date" name="membership_end_date" id="end_date" class="form-control" value="<?=$membership_end_date;?>" disabled>
-                        </div>
-                        <div class="col-md-3 mb-3">
-                            <label class="form-label">Status</label>
-                            <select name="membership_status" class="form-control" disabled>
-                                <option value="Pending" <?= $membership_status == 'Pending' ? 'selected' : '' ?>>Pending</option>
-                                <option value="Active" <?= $membership_status == 'Active' ? 'selected' : '' ?>>Active</option>
-                                <option value="Expired" <?= $membership_status == 'Expired' ? 'selected' : '' ?>>Expired</option>
-                                <option value="Suspended" <?= $membership_status == 'Suspended' ? 'selected' : '' ?>>Suspended</option>
-                            </select>
-                        </div>
-                    </div>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
         </div>
@@ -1013,7 +1142,7 @@ echo view('templates/myheader.php');
     </form>
 </div>
 
-<!-- Tab Content: Progress Images - FIXED 2 COLUMNS GRID LAYOUT -->
+<!-- Tab Content: Progress Images -->
 <div class="tab-content <?= $active_tab == 'progress' ? 'active' : ''; ?>" id="progressTab">
     <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
@@ -1145,10 +1274,14 @@ echo view('templates/myheader.php');
 
 <script>
 $(document).ready(function () {
+    if ($.fn.DataTable.isDataTable('#datatablesSimple')) {
+        $('#datatablesSimple').DataTable().destroy();
+    }
+    
     $('#datatablesSimple').DataTable({
         pageLength: 5,
         lengthChange: false,
-        order: [[6, 'desc']],
+        order: [[1, 'desc']],
         scrollX: false,
         language: {
             search: "Search Member:"
@@ -1188,10 +1321,25 @@ document.querySelectorAll('.custom-tabs .nav-link').forEach(function(tab) {
 });
 
 function switchToFormTab() {
-    document.querySelector('.custom-tabs .nav-link[data-tab="form"]').click();
-    var url = new URL(window.location.href);
-    url.searchParams.set('tab', 'form');
+    // Clear member_id from URL and go to form tab
+    var url = window.location.href.split('?')[0];
+    url += '?meaction=MAIN&tab=form';
     window.history.pushState({}, '', url);
+    
+    // Switch the tab UI
+    document.querySelector('.custom-tabs .nav-link[data-tab="form"]').click();
+    
+    // Reset the form
+    $('#memberRegForm')[0].reset();
+    $('input[name="member_id"]').val('');
+    
+    // Reset any select dropdowns to default
+    $('select[name="gender"]').val('');
+    $('select[name="experience_level"]').val('Beginner');
+    
+    // Reset checkboxes
+    $('input[name="waiver_signed"]').prop('checked', false);
+    $('input[name="terms_accepted"]').prop('checked', false);
 }
 
 // Auto-calculate age from date of birth
@@ -1285,7 +1433,6 @@ function renderProgressImages(images) {
         return;
     }
     
-    // FIXED: 2 columns layout using CSS Grid with class "progress-grid-2cols"
     let html = '<div class="progress-grid-2cols">';
     
     images.forEach(function(img) {
@@ -1312,7 +1459,6 @@ function renderProgressImages(images) {
     $('#progressImagesContainer').html(html);
 }
 
-// Helper function to escape HTML special characters
 function escapeHtml(text) {
     if (!text) return '';
     return text
@@ -1360,12 +1506,10 @@ function viewImage(imageUrl, notes) {
     $('#viewImageModal').modal('show');
 }
 
-// Delete button handler
 $('#confirmDeleteBtn').off('click').on('click', function() {
     deleteProgressImage();
 });
 
-// Load progress images if member is selected
 if (currentMemberId) {
     loadProgressImages();
 }

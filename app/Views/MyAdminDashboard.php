@@ -9,6 +9,14 @@ $this->db = \Config\Database::connect();
 $this->session = session();
 $this->cuser = $this->session->get('__xsys_myuserzicas__');
 
+// Auto-update expired memberships
+$this->db->query("
+    UPDATE tbl_memberships 
+    SET membership_status = 'Expired' 
+    WHERE membership_status = 'Active' 
+    AND membership_end_date < CURDATE()
+");
+
 // Get current user info
 $query = $this->db->query("
     SELECT 
@@ -89,11 +97,12 @@ $avgTicketQuery = $this->db->query("
 ");
 $averageTicketSize = round($avgTicketQuery->getRow()->avg_ticket ?? 0);
 
-// Active Subscriptions
+// Active Subscriptions (from tbl_memberships)
 $activeSubscriptionsQuery = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM tbl_members 
-    WHERE membership_status = 'Active'
+    SELECT COUNT(DISTINCT member_id) as total 
+    FROM tbl_memberships 
+    WHERE membership_status = 'Active' 
+    AND membership_end_date >= CURDATE()
 ");
 $activeSubscriptions = $activeSubscriptionsQuery->getRow()->total ?? 0;
 
@@ -257,12 +266,12 @@ $currentlyInGymQuery = $this->db->query("
 $currentlyInGym = $currentlyInGymQuery->getRow()->total ?? 0;
 
 // =============================================
-// URGENT / EXPIRING MEMBERSHIPS
+// URGENT / EXPIRING MEMBERSHIPS (from tbl_memberships)
 // =============================================
 
 $expiringTodayQuery = $this->db->query("
     SELECT COUNT(*) as total 
-    FROM tbl_members 
+    FROM tbl_memberships 
     WHERE membership_end_date = CURRENT_DATE() 
     AND membership_status = 'Active'
 ");
@@ -270,7 +279,7 @@ $expiringToday = $expiringTodayQuery->getRow()->total ?? 0;
 
 $expiringThisWeekQuery = $this->db->query("
     SELECT COUNT(*) as total 
-    FROM tbl_members 
+    FROM tbl_memberships 
     WHERE membership_end_date BETWEEN CURRENT_DATE() AND DATE_ADD(CURRENT_DATE(), INTERVAL 7 DAY)
     AND membership_end_date > CURRENT_DATE()
     AND membership_status = 'Active'
@@ -278,10 +287,10 @@ $expiringThisWeekQuery = $this->db->query("
 $expiringThisWeek = $expiringThisWeekQuery->getRow()->total ?? 0;
 
 $expiredMembersQuery = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM tbl_members 
-    WHERE membership_end_date < CURRENT_DATE() 
-    AND membership_status = 'Expired'
+    SELECT COUNT(DISTINCT member_id) as total 
+    FROM tbl_memberships 
+    WHERE membership_status = 'Expired' 
+    OR membership_end_date < CURDATE()
 ");
 $expiredMembers = $expiredMembersQuery->getRow()->total ?? 0;
 
@@ -293,34 +302,34 @@ $activeTrainersQuery = $this->db->query("
 $activeTrainers = $activeTrainersQuery->getRow()->total ?? 0;
 
 // =============================================
-// MEMBERSHIP PLAN DISTRIBUTION
+// MEMBERSHIP PLAN DISTRIBUTION (from tbl_memberships)
 // =============================================
 
 $membershipMonthlyQuery = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM tbl_members 
-    WHERE membership_plan = '1 Month' AND membership_status = 'Active'
+    SELECT COUNT(DISTINCT member_id) as total 
+    FROM tbl_memberships 
+    WHERE membership_plan = '1 Month' AND membership_status = 'Active' AND membership_end_date >= CURDATE()
 ");
 $membershipMonthly = $membershipMonthlyQuery->getRow()->total ?? 0;
 
 $membershipQuarterlyQuery = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM tbl_members 
-    WHERE membership_plan = '3 Months' AND membership_status = 'Active'
+    SELECT COUNT(DISTINCT member_id) as total 
+    FROM tbl_memberships 
+    WHERE membership_plan = '3 Months' AND membership_status = 'Active' AND membership_end_date >= CURDATE()
 ");
 $membershipQuarterly = $membershipQuarterlyQuery->getRow()->total ?? 0;
 
 $membershipAnnualQuery = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM tbl_members 
-    WHERE membership_plan = '6 Months' AND membership_status = 'Active'
+    SELECT COUNT(DISTINCT member_id) as total 
+    FROM tbl_memberships 
+    WHERE membership_plan = '6 Months' AND membership_status = 'Active' AND membership_end_date >= CURDATE()
 ");
 $membershipAnnual = $membershipAnnualQuery->getRow()->total ?? 0;
 
 $membershipDayPassQuery = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM tbl_members 
-    WHERE membership_plan = 'Day Pass' AND membership_status = 'Active'
+    SELECT COUNT(DISTINCT member_id) as total 
+    FROM tbl_memberships 
+    WHERE membership_plan = 'Day Pass' AND membership_status = 'Active' AND membership_end_date >= CURDATE()
 ");
 $membershipDayPass = $membershipDayPassQuery->getRow()->total ?? 0;
 
@@ -540,32 +549,34 @@ foreach ($recentCheckouts as &$co) {
 }
 
 // =============================================
-// EXPIRING LISTS
+// EXPIRING LISTS (from tbl_memberships)
 // =============================================
 
 $expiringTodayListQuery = $this->db->query("
     SELECT 
-        CONCAT(first_name, ' ', last_name) as name,
-        membership_plan as plan,
-        contact_number as phone,
-        member_id
-    FROM tbl_members 
-    WHERE membership_end_date = CURRENT_DATE() 
-    AND membership_status = 'Active'
+        CONCAT(m.first_name, ' ', m.last_name) as name,
+        ms.membership_plan as plan,
+        m.mobile_number as phone,
+        m.member_id
+    FROM tbl_memberships ms
+    LEFT JOIN tbl_members m ON m.member_id = ms.member_id
+    WHERE ms.membership_end_date = CURRENT_DATE() 
+    AND ms.membership_status = 'Active'
     LIMIT 5
 ");
 $expiringTodayList = $expiringTodayListQuery->getResultArray();
 
 $expiringThisWeekListQuery = $this->db->query("
     SELECT 
-        CONCAT(first_name, ' ', last_name) as name,
-        membership_plan as plan,
-        DATEDIFF(membership_end_date, CURRENT_DATE()) as days_left,
-        member_id
-    FROM tbl_members 
-    WHERE membership_end_date BETWEEN CURRENT_DATE() AND DATE_ADD(CURRENT_DATE(), INTERVAL 7 DAY)
-    AND membership_end_date > CURRENT_DATE()
-    AND membership_status = 'Active'
+        CONCAT(m.first_name, ' ', m.last_name) as name,
+        ms.membership_plan as plan,
+        DATEDIFF(ms.membership_end_date, CURRENT_DATE()) as days_left,
+        m.member_id
+    FROM tbl_memberships ms
+    LEFT JOIN tbl_members m ON m.member_id = ms.member_id
+    WHERE ms.membership_end_date BETWEEN CURRENT_DATE() AND DATE_ADD(CURRENT_DATE(), INTERVAL 7 DAY)
+    AND ms.membership_end_date > CURRENT_DATE()
+    AND ms.membership_status = 'Active'
     ORDER BY days_left ASC
     LIMIT 5
 ");
@@ -573,15 +584,16 @@ $expiringThisWeekList = $expiringThisWeekListQuery->getResultArray();
 
 $expiredMembersListQuery = $this->db->query("
     SELECT 
-        CONCAT(first_name, ' ', last_name) as name,
-        membership_plan as plan,
-        membership_end_date as expired,
-        DATEDIFF(CURRENT_DATE(), membership_end_date) as overdue_days,
-        contact_number as phone
-    FROM tbl_members 
-    WHERE membership_end_date < CURRENT_DATE() 
-    AND membership_status = 'Expired'
-    ORDER BY membership_end_date ASC
+        CONCAT(m.first_name, ' ', m.last_name) as name,
+        ms.membership_plan as plan,
+        ms.membership_end_date as expired,
+        DATEDIFF(CURRENT_DATE(), ms.membership_end_date) as overdue_days,
+        m.mobile_number as phone
+    FROM tbl_memberships ms
+    LEFT JOIN tbl_members m ON m.member_id = ms.member_id
+    WHERE ms.membership_end_date < CURRENT_DATE() 
+    AND ms.membership_status = 'Expired'
+    ORDER BY ms.membership_end_date ASC
     LIMIT 5
 ");
 $expiredMembersList = $expiredMembersListQuery->getResultArray();
@@ -608,20 +620,21 @@ $recentPaymentsQuery = $this->db->query("
 $recentPayments = $recentPaymentsQuery->getResultArray();
 
 // =============================================
-// OVERDUE PAYMENTS LIST
+// OVERDUE PAYMENTS LIST (from tbl_memberships)
 // =============================================
 
 $overduePaymentsListQuery = $this->db->query("
     SELECT 
-        CONCAT(first_name, ' ', last_name) as name,
-        membership_plan as plan,
-        membership_end_date as due_date,
-        DATEDIFF(CURRENT_DATE(), membership_end_date) as overdue_days,
-        contact_number as phone
-    FROM tbl_members
-    WHERE membership_end_date < CURRENT_DATE() 
-    AND membership_status = 'Expired'
-    ORDER BY membership_end_date ASC
+        CONCAT(m.first_name, ' ', m.last_name) as name,
+        ms.membership_plan as plan,
+        ms.membership_end_date as due_date,
+        DATEDIFF(CURRENT_DATE(), ms.membership_end_date) as overdue_days,
+        m.mobile_number as phone
+    FROM tbl_memberships ms
+    LEFT JOIN tbl_members m ON m.member_id = ms.member_id
+    WHERE ms.membership_end_date < CURRENT_DATE() 
+    AND ms.membership_status = 'Expired'
+    ORDER BY ms.membership_end_date ASC
     LIMIT 5
 ");
 $overduePaymentsList = $overduePaymentsListQuery->getResultArray();
@@ -1109,7 +1122,7 @@ echo view('templates/myheader.php');
                             <thead><tr><th>Member</th><th>Plan</th><th>Days Left</th></tr></thead>
                             <tbody>
                                 <?php foreach($expiringThisWeekList as $exp): ?>
-                                <tr><td><?= htmlspecialchars($exp['name']) ?></td><td><?= htmlspecialchars($exp['plan']) ?></td><td class="text-warning fw-bold"><?= $exp['days_left'] ?> days</td></tr>
+                                <td><?= htmlspecialchars($exp['name']) ?></td><td><?= htmlspecialchars($exp['plan']) ?></td><td class="text-warning fw-bold"><?= $exp['days_left'] ?> days</td></tr>
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
@@ -1214,11 +1227,11 @@ echo view('templates/myheader.php');
         }
     });
 
-    // Attendance Chart
+    // Attendance Chart (Membership Plan Distribution)
     new Chart(document.getElementById('membershipChart'), {
         type: 'doughnut',
         data: {
-            labels: ['Monthly', 'Quarterly', 'Semi-Annual', 'Day Pass'],
+            labels: ['1 Month', '3 Months', '6 Months', 'Day Pass'],
             datasets: [{ 
                 data: [<?= $membershipMonthly ?>, <?= $membershipQuarterly ?>, <?= $membershipAnnual ?>, <?= $membershipDayPass ?>], 
                 backgroundColor: ['#dc2626', '#ef4444', '#f87171', '#fca5a5'],

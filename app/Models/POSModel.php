@@ -68,26 +68,43 @@ class POSModel extends Model
                 //KINUKUHA YUNG 1ST WORD NG ITEMS SA CART PARA MA TRANSACT SA INVENTORY, ATTENDANCE O MEMBERSHIP YUNG CART
                 if ($first_word == 'Membership') {
                     $query = $this->db->query("
-                    UPDATE
-                        `tbl_members`
-                    SET
-                        `membership_plan` = ?,
-                        `membership_start_date` = ?,
-                        `membership_end_date` = ?,
-                        `membership_status` = ?,
-                        `updated_at` = NOW()
-                    WHERE member_id = ?
+                    INSERT INTO `tbl_memberships`(
+                        `member_id`,
+                        `membership_plan`,
+                        `membership_start_date`,
+                        `membership_end_date`,
+                        `membership_status`,
+                        `created_at`
+                    )
+                    VALUES (?, ?, ?, ?, ?, NOW())
                     ", [
-                        $plan, $membership_start_date, $membership_end_date, $membership_status, $member_id
+                        $member_id, $plan, $membership_start_date, $membership_end_date, $membership_status
                     ]);
 
-                    $queryy = $this->db->query("SELECT rfid_uid,email,membership_start_date,membership_end_date,first_name FROM tbl_members WHERE member_id = ?", [$member_id]);
+                    $queryy = $this->db->query("
+                        SELECT 
+                            m.rfid_uid,
+                            m.email,
+                            m.first_name,
+                            ms.membership_start_date,
+                            ms.membership_end_date
+                        FROM tbl_members m
+                        LEFT JOIN tbl_memberships ms 
+                            ON m.member_id = ms.member_id
+                        WHERE m.member_id = ?
+                        ORDER BY ms.recid DESC
+                        LIMIT 1
+                    ", [$member_id]);
+
                     $data = $queryy->getRowArray();
-                    $rfid_uid = $data['rfid_uid'];
-                    $from = $data['email'];
-                    $membership_end_date = $data['membership_end_date'];
-                    $membership_start_date = $data['membership_start_date'];
-                    $first_name = $data['first_name'];
+
+                    if($data) {
+                        $rfid_uid = $data['rfid_uid'];
+                        $from = $data['email'];
+                        $first_name = $data['first_name'];
+                        $membership_start_date = $data['membership_start_date'];
+                        $membership_end_date = $data['membership_end_date'];
+                    }
 
                     $this->db->query("
                         INSERT INTO tbl_checkin_history
@@ -342,6 +359,19 @@ class POSModel extends Model
                             $yoga_name
                         ]
                     );
+                }elseif ($first_word == 'PT') {
+                    $pt_name = explode('-', $item_name)[1];
+                    $query = $this->db->query("
+                        INSERT INTO `tbl_pt_checkin_history`(
+                            `pt_name`,
+                            `checkin_time`,
+                            `checkout_time`
+                        )
+                        VALUES (?, NOW(), DATE_ADD(NOW(), INTERVAL 4 HOUR))", 
+                        [
+                            $pt_name
+                        ]
+                    );
                 } else {
                     //MATIK ETO YUNG SA INVENTORY
                     $query = $this->db->query("
@@ -432,7 +462,10 @@ class POSModel extends Model
                 $account_code = '4040-CROSSFIT';
             } elseif ($first_word == 'Yoga') {
                 $account_code = '4050-YOGA';
+            } elseif ($first_word == 'PT') {
+                $account_code = '4070-YOGA';
             }
+            
         }
 
         // Insert into cash receipts journal

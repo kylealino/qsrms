@@ -386,6 +386,13 @@ echo view('templates/myheader.php');
                     </div>
 
                     <div class="col-md-4 mb-3">
+                        <div class="pos-card" onclick="selectPOSType('PT', this)">
+                            <h5 class="mb-2">Personal Training</h5>
+                            <small>Per Class Fee</small>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4 mb-3">
                         <div class="pos-card" onclick="selectPOSType('ITEMS', this)">
                             <h5 class="mb-2">Items POS</h5>
                             <small>Supplements / Drinks / Apparel</small>
@@ -527,6 +534,26 @@ echo view('templates/myheader.php');
                     </div>
                     <div class="col-md-2 mb-3 d-flex align-items-end">
                         <button type="button" class="btn btn-danger w-100" onclick="addYogaCart()">
+                            Add
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PT -->
+            <div class="form-section d-none" id="ptSection">
+                <h6><i class="ti ti-walk me-2"></i> PT Customer</h6>
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Customer Name</label>
+                        <input type="text" class="form-control" id="pt_name">
+                    </div>
+                    <div class="col-md-2 mb-3">
+                        <label class="form-label">Amount</label>
+                        <input type="number" class="form-control" id="pt_amount" value="100">
+                    </div>
+                    <div class="col-md-2 mb-3 d-flex align-items-end">
+                        <button type="button" class="btn btn-danger w-100" onclick="addPTCart()">
                             Add
                         </button>
                     </div>
@@ -688,6 +715,7 @@ function selectPOSType(type, element){
     $('#zumbaSection').addClass('d-none');
     $('#crossfitSection').addClass('d-none');
     $('#yogaSection').addClass('d-none');
+    $('#ptSection').addClass('d-none');
 
     if(type == 'MEMBERSHIP'){
         $('#membershipSection').removeClass('d-none');
@@ -711,6 +739,10 @@ function selectPOSType(type, element){
 
     if(type == 'YOGA'){
         $('#yogaSection').removeClass('d-none');
+    }
+
+    if(type == 'PT'){
+        $('#ptSection').removeClass('d-none');
     }
 }
 
@@ -810,6 +842,26 @@ function addYogaCart(){
     );
 
     $('#yoga_name').val('');
+}
+
+function addPTCart(){
+
+    let name = $('#pt_name').val();
+    let amount = parseFloat($('#pt_amount').val());
+
+    if(name == ''){
+        toastr.error('Please enter customer name');
+        return;
+    }
+
+    name = name.replace(/\s+/g, ' ').trim();
+
+    addCartRow(
+        'PT - ' + name, 'PT',
+        amount
+    );
+
+    $('#pt_name').val('');
 }
 
 function addItem(itemName, itemType, amount){

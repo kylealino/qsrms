@@ -21,14 +21,21 @@ $memberQuery = $this->db->query("
         ch.checkin_id,
         m.first_name,
         m.last_name,
-        m.membership_plan,
+        COALESCE(ms.membership_plan, 'No Active Plan') as membership_plan,
         ch.rfid_uid,
         ch.checkin_time,
         ch.checkout_time,
-        ch.status
+        ch.status,
+        CASE 
+            WHEN ms.membership_end_date < CURDATE() THEN 'Expired'
+            ELSE ms.membership_status
+        END as membership_status
     FROM tbl_checkin_history ch
     LEFT JOIN tbl_members m
         ON m.member_id = ch.member_id
+    LEFT JOIN tbl_memberships ms
+        ON m.member_id = ms.member_id
+        AND ch.checkin_time BETWEEN ms.membership_start_date AND ms.membership_end_date
     WHERE DATE(ch.checkin_time) = ?
     ORDER BY ch.checkin_time DESC
 ", [$selected_date]);
@@ -88,6 +95,19 @@ $yogaQuery = $this->db->query("
 $yogaAttendance = $yogaQuery->getResultArray();
 
 // =====================================================
+// PERSONAL TRAINER (PT) ATTENDANCE
+// =====================================================
+
+$ptQuery = $this->db->query("
+    SELECT *
+    FROM tbl_pt_checkin_history
+    WHERE DATE(checkin_time) = ?
+    ORDER BY checkin_time DESC
+", [$selected_date]);
+
+$ptAttendance = $ptQuery->getResultArray();
+
+// =====================================================
 // COUNTS
 // =====================================================
 
@@ -96,6 +116,7 @@ $totalWalkinsToday = count($walkinAttendance);
 $totalZumbaToday = count($zumbaAttendance);
 $totalCrossfitToday = count($crossfitAttendance);
 $totalYogaToday = count($yogaAttendance);
+$totalPTToday = count($ptAttendance);
 
 echo view('templates/myheader.php');
 ?>
@@ -121,10 +142,6 @@ echo view('templates/myheader.php');
         background: var(--gray-50);
     }
 
-    /* =========================================
-    TABLES
-    ========================================= */
-
     .table thead th {
         font-size: 12px;
         font-weight: 600;
@@ -149,10 +166,6 @@ echo view('templates/myheader.php');
         background: var(--gray-50);
     }
 
-    /* =========================================
-    CARDS
-    ========================================= */
-
     .card {
         border: 1px solid var(--gray-200);
         border-radius: 20px;
@@ -169,10 +182,6 @@ echo view('templates/myheader.php');
     .card-body {
         padding: 20px 24px;
     }
-
-    /* =========================================
-    DASHBOARD CARDS (Attendance Cards)
-    ========================================= */
 
     .attendance-card {
         border-radius: 20px;
@@ -200,10 +209,6 @@ echo view('templates/myheader.php');
         color: var(--primary);
     }
 
-    /* =========================================
-    FILTER SECTION
-    ========================================= */
-
     .form-label {
         font-size: 11px;
         font-weight: 600;
@@ -229,10 +234,6 @@ echo view('templates/myheader.php');
         box-shadow: 0 0 0 3px rgba(30, 58, 95, 0.08);
         outline: none;
     }
-
-    /* =========================================
-    BUTTONS
-    ========================================= */
 
     .btn-dark {
         background: var(--primary);
@@ -267,10 +268,6 @@ echo view('templates/myheader.php');
         background: #ffffff;
     }
 
-    /* =========================================
-    BADGES
-    ========================================= */
-
     .badge {
         font-size: 10px;
         font-weight: 600;
@@ -295,10 +292,6 @@ echo view('templates/myheader.php');
         background: var(--gray-400) !important;
     }
 
-    /* =========================================
-    BREADCRUMB
-    ========================================= */
-
     .breadcrumb-item,
     .breadcrumb-item a {
         font-size: 12px;
@@ -310,10 +303,6 @@ echo view('templates/myheader.php');
         color: var(--primary);
         font-weight: 600;
     }
-
-    /* =========================================
-    CURRENT VIEW BOX
-    ========================================= */
 
     .current-view-box {
         padding: 10px 18px;
@@ -337,10 +326,6 @@ echo view('templates/myheader.php');
         font-size: 14px;
         color: var(--gray-800);
     }
-
-    /* =========================================
-    TABS
-    ========================================= */
 
     .custom-tabs {
         border-bottom: 1px solid var(--gray-200);
@@ -368,10 +353,6 @@ echo view('templates/myheader.php');
     .custom-tabs .nav-link:hover {
         color: var(--primary);
     }
-
-    /* =========================================
-    DATATABLES
-    ========================================= */
 
     .dataTables_wrapper {
         font-family: 'Inter', sans-serif;
@@ -471,10 +452,6 @@ echo view('templates/myheader.php');
         margin: 0 5px;
     }
 
-    /* =========================================
-    RESPONSIVE
-    ========================================= */
-
     @media (max-width: 768px) {
         .dataTables_filter,
         .dataTables_paginate,
@@ -482,37 +459,29 @@ echo view('templates/myheader.php');
             float: none;
             text-align: center;
         }
-
         .dataTables_filter {
             margin-bottom: 15px;
         }
-
         .dataTables_filter label {
             justify-content: center;
         }
-
         .dataTables_paginate {
             margin-top: 15px;
         }
-
         .dataTables_info {
             margin-top: 15px;
             margin-bottom: 10px;
         }
-
         .attendance-value {
             font-size: 24px;
         }
-
         .attendance-icon {
             font-size: 34px;
         }
-
         .current-view-box {
             min-width: 130px;
             padding: 6px 12px;
         }
-
         .current-view-box strong {
             font-size: 12px;
         }
@@ -520,10 +489,8 @@ echo view('templates/myheader.php');
 </style>
 
 <div class="row mb-2">
-
     <div class="col-6">
         <h4 class="fw-semibold my-3">Attendance Log</h4>
-
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item">
@@ -531,133 +498,80 @@ echo view('templates/myheader.php');
                         <i class="ti ti-home fs-5"></i>
                     </a>
                 </li>
-
                 <li class="breadcrumb-item">Membership</li>
-
-                <li class="breadcrumb-item active">
-                    Attendance Log
-                </li>
+                <li class="breadcrumb-item active">Attendance Log</li>
             </ol>
         </nav>
     </div>
-
     <div class="col-6">
         <div class="d-flex justify-content-end align-items-end gap-2 flex-wrap my-3">
             <div style="min-width:260px;">
-                <label class="form-label fw-semibold small mb-1">
-                    Attendance Date
-                </label>
-                <input type="date"
-                    id="attendance_date"
-                    class="form-control form-control-sm"
-                    value="<?=$selected_date;?>">
+                <label class="form-label fw-semibold small mb-1">Attendance Date</label>
+                <input type="date" id="attendance_date" class="form-control form-control-sm" value="<?=$selected_date;?>">
             </div>
             <div class="d-flex gap-2">
-                <button type="button"
-                    class="btn btn-dark btn-sm px-4"
-                    onclick="filterAttendance()">
-
-                    <i class="ti ti-search me-1"></i>
-                    Filter
+                <button type="button" class="btn btn-dark btn-sm px-4" onclick="filterAttendance()">
+                    <i class="ti ti-search me-1"></i> Filter
                 </button>
-                <a href="<?=site_url();?>attendance?meaction=MAIN"
-                    class="btn btn-light border btn-sm px-4">
-
-                    <i class="ti ti-refresh me-1"></i>
-                    Today
+                <a href="<?=site_url();?>attendance?meaction=MAIN" class="btn btn-light border btn-sm px-4">
+                    <i class="ti ti-refresh me-1"></i> Today
                 </a>
             </div>
             <div class="current-view-box">
-                <small class="text-muted d-block">
-                    CURRENT VIEW
-                </small>
-                <strong>
-                    <?=date('F d, Y', strtotime($selected_date));?>
-                </strong>
+                <small class="text-muted d-block">CURRENT VIEW</small>
+                <strong><?=date('F d, Y', strtotime($selected_date));?></strong>
             </div>
         </div>
     </div>
 </div>
 
-<!-- DASHBOARD -->
+<!-- DASHBOARD CARDS -->
 <div class="row g-3 mb-4">
     <div class="col">
         <div class="card attendance-card h-100">
             <div class="card-body d-flex justify-content-between align-items-center">
-                <div>
-                    <div class="text-muted small mb-1">
-                        Membership
-                    </div>
-                    <div class="attendance-value">
-                        <?=$totalMembersToday;?>
-                    </div>
-                </div>
+                <div><div class="text-muted small mb-1">Membership</div><div class="attendance-value"><?=$totalMembersToday;?></div></div>
                 <i class="ti ti-user-check attendance-icon"></i>
             </div>
         </div>
     </div>
-
     <div class="col">
         <div class="card attendance-card h-100">
             <div class="card-body d-flex justify-content-between align-items-center">
-                <div>
-                    <div class="text-muted small mb-1">
-                        Walk-In
-                    </div>
-                    <div class="attendance-value">
-                        <?=$totalWalkinsToday;?>
-                    </div>
-                </div>
+                <div><div class="text-muted small mb-1">Walk-In</div><div class="attendance-value"><?=$totalWalkinsToday;?></div></div>
                 <i class="ti ti-users attendance-icon"></i>
             </div>
         </div>
     </div>
-
     <div class="col">
         <div class="card attendance-card h-100">
             <div class="card-body d-flex justify-content-between align-items-center">
-                <div>
-                    <div class="text-muted small mb-1">
-                        Zumba
-                    </div>
-                    <div class="attendance-value">
-                        <?=$totalZumbaToday;?>
-                    </div>
-                </div>
+                <div><div class="text-muted small mb-1">Zumba</div><div class="attendance-value"><?=$totalZumbaToday;?></div></div>
                 <i class="ti ti-activity-heartbeat attendance-icon"></i>
             </div>
         </div>
     </div>
-
     <div class="col">
         <div class="card attendance-card h-100">
             <div class="card-body d-flex justify-content-between align-items-center">
-                <div>
-                    <div class="text-muted small mb-1">
-                        Crossfit
-                    </div>
-                    <div class="attendance-value">
-                        <?=$totalCrossfitToday;?>
-                    </div>
-                </div>
+                <div><div class="text-muted small mb-1">Crossfit</div><div class="attendance-value"><?=$totalCrossfitToday;?></div></div>
                 <i class="ti ti-barbell attendance-icon"></i>
             </div>
         </div>
     </div>
-
     <div class="col">
         <div class="card attendance-card h-100">
             <div class="card-body d-flex justify-content-between align-items-center">
-                <div>
-                    <div class="text-muted small mb-1">
-                        Yoga
-                    </div>
-
-                    <div class="attendance-value">
-                        <?=$totalYogaToday;?>
-                    </div>
-                </div>
+                <div><div class="text-muted small mb-1">Yoga</div><div class="attendance-value"><?=$totalYogaToday;?></div></div>
                 <i class="ti ti-stretching attendance-icon"></i>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card attendance-card h-100">
+            <div class="card-body d-flex justify-content-between align-items-center">
+                <div><div class="text-muted small mb-1">Personal Trainer</div><div class="attendance-value"><?=$totalPTToday;?></div></div>
+                <i class="ti ti-dumbbell attendance-icon"></i>
             </div>
         </div>
     </div>
@@ -667,246 +581,98 @@ echo view('templates/myheader.php');
 <div class="card shadow-sm">
     <div class="card-body">
         <ul class="nav nav-tabs custom-tabs" id="attendanceTabs" role="tablist">
-            <li class="nav-item">
-                <button class="nav-link active"
-                    data-bs-toggle="tab"
-                    data-bs-target="#membershipTab">
-
-                    Membership
-                    (<?=$totalMembersToday;?>)
-                </button>
-            </li>
-            <li class="nav-item">
-                <button class="nav-link"
-                    data-bs-toggle="tab"
-                    data-bs-target="#walkinTab">
-
-                    Walk-In
-                    (<?=$totalWalkinsToday;?>)
-                </button>
-            </li>
-            <li class="nav-item">
-                <button class="nav-link"
-                    data-bs-toggle="tab"
-                    data-bs-target="#zumbaTab">
-
-                    Zumba
-                    (<?=$totalZumbaToday;?>)
-                </button>
-            </li>
-            <li class="nav-item">
-                <button class="nav-link"
-                    data-bs-toggle="tab"
-                    data-bs-target="#crossfitTab">
-
-                    Crossfit
-                    (<?=$totalCrossfitToday;?>)
-                </button>
-            </li>
-            <li class="nav-item">
-                <button class="nav-link"
-                    data-bs-toggle="tab"
-                    data-bs-target="#yogaTab">
-
-                    Yoga
-                    (<?=$totalYogaToday;?>)
-                </button>
-            </li>
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#membershipTab">Membership (<?=$totalMembersToday;?>)</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#walkinTab">Walk-In (<?=$totalWalkinsToday;?>)</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#zumbaTab">Zumba (<?=$totalZumbaToday;?>)</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#crossfitTab">Crossfit (<?=$totalCrossfitToday;?>)</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#yogaTab">Yoga (<?=$totalYogaToday;?>)</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#ptTab">Personal Trainer (<?=$totalPTToday;?>)</button></li>
         </ul>
 
         <div class="tab-content">
-            <!-- MEMBERSHIP -->
+            <!-- MEMBERSHIP TAB -->
             <div class="tab-pane fade show active" id="membershipTab">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle" id="memberAttendanceTable">
+                    <table class="table table-hover align-middle display" id="memberAttendanceTable" width="100%">
                         <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Member</th>
-                                <th>Plan</th>
-                                <th>RFID</th>
-                                <th>Check In</th>
-                                <th>Check Out</th>
-                                <th>Status</th>
-                            </tr>
+                            <tr><th>#</th><th>Member</th><th>Plan</th><th>RFID</th><th>Check In</th><th>Check Out</th><th>Status</th></tr>
                         </thead>
                         <tbody>
                             <?php $count=1; foreach($memberAttendance as $row): ?>
-                            <tr>
-                                <td><?=$count;?></td>
-                                <td>
-                                    <strong>
-                                        <?=$row['last_name'];?>,
-                                        <?=$row['first_name'];?>
-                                    </strong>
-                                </td>
-                                <td>
-                                    <?=$row['membership_plan'];?>
-                                </td>
-                                <td>
-                                    <?=$row['rfid_uid'];?>
-                                </td>
-                                <td>
-                                    <?=date('h:i A', strtotime($row['checkin_time']));?>
-                                </td>
-                                <td>
-                                    <?php if(!empty($row['checkout_time'])): ?>
-                                        <?=date('h:i A', strtotime($row['checkout_time']));?>
-                                    <?php else: ?>
-                                        <span class="badge bg-success">
-                                            Currently Inside
-                                        </span>
-                                    <?php endif; ?>
-                                </td>
-                                <td>
-                                    <?php if($row['status'] == 'Active'): ?>
-                                        <span class="badge bg-success">
-                                            Active
-                                        </span>
-                                    <?php else: ?>
-                                        <span class="badge bg-secondary">
-                                            <?=$row['status'];?>
-                                        </span>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                            <?php $count++; endforeach; ?>
+                            <tr><td><?=$count++;?></td><td><strong><?=$row['last_name'];?>, <?=$row['first_name'];?></strong></td><td><?=$row['membership_plan'];?></td><td><?=$row['rfid_uid'];?></td><td><?=date('h:i A', strtotime($row['checkin_time']));?></td>
+                            <td><?php if(!empty($row['checkout_time'])): ?><?=date('h:i A', strtotime($row['checkout_time']));?><?php else: ?><span class="badge bg-success">Currently Inside</span><?php endif; ?></td>
+                            <td><?php if($row['status'] == 'Active'): ?><span class="badge bg-success">Active</span><?php else: ?><span class="badge bg-secondary"><?=$row['status'];?></span><?php endif; ?></td></tr>
+                            <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- WALKIN -->
+            <!-- WALKIN TAB -->
             <div class="tab-pane fade" id="walkinTab">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle" id="walkinAttendanceTable">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Name</th>
-                                <th>Check In</th>
-                                <th>Check Out</th>
-                            </tr>
-                        </thead>
+                    <table class="table table-hover align-middle display" id="walkinAttendanceTable" width="100%">
+                        <thead><tr><th>#</th><th>Name</th><th>Check In</th><th>Check Out</th></tr></thead>
                         <tbody>
                             <?php $count=1; foreach($walkinAttendance as $row): ?>
-                            <tr>
-                                <td><?=$count;?></td>
-                                <td>
-                                    <strong>
-                                        <?=$row['walkin_name'];?>
-                                    </strong>
-                                </td>
-                                <td>
-                                    <?=date('h:i A', strtotime($row['checkin_time']));?>
-                                </td>
-                                <td>
-                                    <?=date('h:i A', strtotime($row['checkin_time']));?>
-                                </td>
-                            </tr>
-                            <?php $count++; endforeach; ?>
+                            <tr><td><?=$count++;?></td><td><strong><?=$row['walkin_name'];?></strong></td><td><?=date('h:i A', strtotime($row['checkin_time']));?></td><td><?=date('h:i A', strtotime($row['checkout_time']));?></td></tr>
+                            <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- ZUMBA -->
+            <!-- ZUMBA TAB -->
             <div class="tab-pane fade" id="zumbaTab">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle" id="zumbaAttendanceTable">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Name</th>
-                                <th>Check In</th>
-                                <th>Check Out</th>
-                            </tr>
-                        </thead>
+                    <table class="table table-hover align-middle display" id="zumbaAttendanceTable" width="100%">
+                        <thead><tr><th>#</th><th>Name</th><th>Check In</th><th>Check Out</th></tr></thead>
                         <tbody>
                             <?php $count=1; foreach($zumbaAttendance as $row): ?>
-                            <tr>
-                                <td><?=$count;?></td>
-                                <td>
-                                    <strong>
-                                        <?=$row['zumba_name'];?>
-                                    </strong>
-                                </td>
-                                <td>
-                                    <?=date('h:i A', strtotime($row['checkin_time']));?>
-                                </td>
-                                <td>
-                                    <?=date('h:i A', strtotime($row['checkout_time']));?>
-                                </td>
-                            </tr>
-                            <?php $count++; endforeach; ?>
+                            <tr><td><?=$count++;?></td><td><strong><?=$row['zumba_name'];?></strong></td><td><?=date('h:i A', strtotime($row['checkin_time']));?></td><td><?=date('h:i A', strtotime($row['checkout_time']));?></td></tr>
+                            <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- CROSSFIT -->
+            <!-- CROSSFIT TAB -->
             <div class="tab-pane fade" id="crossfitTab">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle" id="crossfitAttendanceTable">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Name</th>
-                                <th>Check In</th>
-                                <th>Check Out</th>
-                            </tr>
-                        </thead>
+                    <table class="table table-hover align-middle display" id="crossfitAttendanceTable" width="100%">
+                        <thead><tr><th>#</th><th>Name</th><th>Check In</th><th>Check Out</th></tr></thead>
                         <tbody>
                             <?php $count=1; foreach($crossfitAttendance as $row): ?>
-                            <tr>
-                                <td><?=$count;?></td>
-                                <td>
-                                    <strong>
-                                        <?=$row['crossfit_name'];?>
-                                    </strong>
-                                </td>
-                                <td>
-                                    <?=date('h:i A', strtotime($row['checkin_time']));?>
-                                </td>
-                                <td>
-                                    <?=date('h:i A', strtotime($row['checkout_time']));?>
-                                </td>
-                            </tr>
-                            <?php $count++; endforeach; ?>
+                            <tr><td><?=$count++;?></td><td><strong><?=$row['crossfit_name'];?></strong></td><td><?=date('h:i A', strtotime($row['checkin_time']));?></td><td><?=date('h:i A', strtotime($row['checkout_time']));?></td></tr>
+                            <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- YOGA -->
+            <!-- YOGA TAB -->
             <div class="tab-pane fade" id="yogaTab">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle" id="yogaAttendanceTable">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Name</th>
-                                <th>Check In</th>
-                                <th>Check Out</th>
-                            </tr>
-                        </thead>
+                    <table class="table table-hover align-middle display" id="yogaAttendanceTable" width="100%">
+                        <thead><tr><th>#</th><th>Name</th><th>Check In</th><th>Check Out</th></tr></thead>
                         <tbody>
                             <?php $count=1; foreach($yogaAttendance as $row): ?>
-                            <tr>
-                                <td><?=$count;?></td>
-                                <td>
-                                    <strong>
-                                        <?=$row['yoga_name'];?>
-                                    </strong>
-                                </td>
-                                <td>
-                                    <?=date('h:i A', strtotime($row['checkin_time']));?>
-                                </td>
-                                <td>
-                                    <?=date('h:i A', strtotime($row['checkout_time']));?>
-                                </td>
-                            </tr>
-                            <?php $count++; endforeach;  ?>
+                            <tr><td><?=$count++;?></td><td><strong><?=$row['yoga_name'];?></strong></td><td><?=date('h:i A', strtotime($row['checkin_time']));?></td><td><?=date('h:i A', strtotime($row['checkout_time']));?></td></tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- PERSONAL TRAINER TAB -->
+            <div class="tab-pane fade" id="ptTab">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle display" id="ptAttendanceTable" width="100%">
+                        <thead><tr><th>#</th><th>Name</th><th>Check In</th><th>Check Out</th></tr></thead>
+                        <tbody>
+                            <?php $count=1; foreach($ptAttendance as $row): ?>
+                            <tr><td><?=$count++;?></td><td><strong><?=$row['pt_name'];?></strong></td><td><?=date('h:i A', strtotime($row['checkin_time']));?></td><td><?=date('h:i A', strtotime($row['checkout_time']));?></td></tr>
+                            <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
@@ -916,56 +682,62 @@ echo view('templates/myheader.php');
 </div>
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.4/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.4/js/dataTables.bootstrap5.min.js"></script>
 
 <script>
-
 function filterAttendance(){
-
     var selected_date = $('#attendance_date').val();
-
     if(selected_date == ''){
         toastr.error('Please select attendance date');
         return;
     }
-
-    window.location.href =
-        "<?=site_url();?>attendance?meaction=MAIN&selected_date="
-        + selected_date;
+    window.location.href = "<?=site_url();?>attendance?meaction=MAIN&selected_date=" + selected_date;
 }
 
 $(document).ready(function(){
-
+    // Initialize DataTables for each table
     $('#memberAttendanceTable').DataTable({
         pageLength: 10,
-        order: [[0, 'asc']]
+        order: [[0, 'asc']],
+        language: { emptyTable: "No membership attendance records for this date" }
     });
 
     $('#walkinAttendanceTable').DataTable({
         pageLength: 10,
         order: [[0, 'asc']],
-        lengthChange: false
+        lengthChange: false,
+        language: { emptyTable: "No walk-in attendance records for this date" }
     });
 
     $('#zumbaAttendanceTable').DataTable({
         pageLength: 10,
         order: [[0, 'asc']],
-        lengthChange: false
+        lengthChange: false,
+        language: { emptyTable: "No zumba attendance records for this date" }
     });
 
     $('#crossfitAttendanceTable').DataTable({
         pageLength: 10,
         order: [[0, 'asc']],
-        lengthChange: false
+        lengthChange: false,
+        language: { emptyTable: "No crossfit attendance records for this date" }
     });
 
     $('#yogaAttendanceTable').DataTable({
         pageLength: 10,
         order: [[0, 'asc']],
-        lengthChange: false
+        lengthChange: false,
+        language: { emptyTable: "No yoga attendance records for this date" }
     });
 
+    $('#ptAttendanceTable').DataTable({
+        pageLength: 10,
+        order: [[0, 'asc']],
+        lengthChange: false,
+        language: { emptyTable: "No personal trainer attendance records for this date" }
+    });
 });
-
 </script>
 
 <?php

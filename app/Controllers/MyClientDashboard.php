@@ -63,10 +63,25 @@ class MyClientDashboard extends BaseController
     {
         $rfid_uid = trim((string)$rfid_uid);
 
+        // MySQL 8.0+ version with ROW_NUMBER
         $query = $this->db->query("
-            SELECT *
-            FROM tbl_members
-            WHERE CAST(rfid_uid AS CHAR) = ?
+            SELECT 
+                m.*,
+                ms.membership_plan,
+                ms.membership_start_date,
+                ms.membership_end_date,
+                ms.membership_status,
+                CASE 
+                    WHEN ms.membership_end_date < CURDATE() THEN 'Expired'
+                    ELSE ms.membership_status
+                END as calculated_status
+            FROM tbl_members m
+            LEFT JOIN (
+                SELECT member_id, membership_plan, membership_start_date, membership_end_date, membership_status, created_at,
+                       ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY created_at DESC) as rn
+                FROM tbl_memberships
+            ) ms ON m.member_id = ms.member_id AND ms.rn = 1
+            WHERE CAST(m.rfid_uid AS CHAR) = ?
             LIMIT 1
         ", [$rfid_uid]);
 
@@ -76,12 +91,15 @@ class MyClientDashboard extends BaseController
             return redirect()->to('myclientdashboard');
         }
 
+        // Use calculated status for validation
+        $member_status = $member['calculated_status'] ?? $member['membership_status'] ?? 'Pending';
+
         // ❌ not active
-        if ($member['membership_status'] !== 'Active') {
+        if ($member_status !== 'Active') {
             return redirect()->to('myclientdashboard');
         }
 
-        // ❌ expired
+        // ❌ expired (check end date)
         if (!empty($member['membership_end_date']) &&
             strtotime($member['membership_end_date']) < time()) {
             return redirect()->to('myclientdashboard');
@@ -161,7 +179,7 @@ class MyClientDashboard extends BaseController
         // LOAD VIEW
         // =========================
         return view('MyClientDashboard', [
-            'showDashboard'     => true, // ✅ IMPORTANT FIX
+            'showDashboard'     => true,
             'member'            => $member,
             'checkin_time'      => $checkin_time,
             'rfid_uid'          => $rfid_uid,
@@ -177,141 +195,153 @@ class MyClientDashboard extends BaseController
      * VALIDATE RFID (AJAX)
      * =========================
      */
-private function validateRFID()
-{
-    $rfid_uid = trim((string)$this->request->getPost('rfid_uid'));
+    private function validateRFID()
+    {
+        $rfid_uid = trim((string)$this->request->getPost('rfid_uid'));
 
-    if (empty($rfid_uid)) {
-        return $this->response->setJSON([
-            'status' => 'denied',
-            'message' => 'No RFID detected'
-        ]);
-    }
-
-    // =========================
-    // GET MEMBER
-    // =========================
-    $member = $this->db->query("
-        SELECT 
-            member_id,
-            CONCAT(first_name, ' ', last_name) as member_name,
-            membership_status,
-            membership_end_date,
-            is_loggedin
-        FROM tbl_members
-        WHERE CAST(rfid_uid AS CHAR) = ?
-        LIMIT 1
-    ", [$rfid_uid])->getRowArray();
-
-    if (!$member) {
-        return $this->response->setJSON([
-            'status' => 'denied',
-            'message' => 'RFID not registered'
-        ]);
-    }
-
-    if ($member['membership_status'] !== 'Active') {
-        return $this->response->setJSON([
-            'status' => 'denied',
-            'message' => 'Membership not active'
-        ]);
-    }
-
-    if (!empty($member['membership_end_date']) &&
-        strtotime($member['membership_end_date']) < time()) {
-        return $this->response->setJSON([
-            'status' => 'denied',
-            'message' => 'Membership expired'
-        ]);
-    }
-
-    // =========================
-    // 🔴 CHECKOUT FLOW (SECOND TAP)
-    // =========================
-    if ($member['is_loggedin'] == 1) {
-
-        // update session
-        $session = $this->db->query("
-            SELECT checkin_id
-            FROM tbl_checkin_history
-            WHERE member_id = ?
-            AND status = 'Active'
-            ORDER BY checkin_id DESC
-            LIMIT 1
-        ", [$member['member_id']])->getRowArray();
-
-        if ($session) {
-            $this->db->query("
-                UPDATE tbl_checkin_history
-                SET checkout_time = NOW(),
-                    status = 'Completed'
-                WHERE checkin_id = ?
-            ", [$session['checkin_id']]);
+        if (empty($rfid_uid)) {
+            return $this->response->setJSON([
+                'status' => 'denied',
+                'message' => 'No RFID detected'
+            ]);
         }
 
-        // set logged out
-        $this->db->query("
-            UPDATE tbl_members
-            SET is_loggedin = 0
-            WHERE member_id = ?
-        ", [$member['member_id']]);
+        // MySQL 8.0+ version with ROW_NUMBER
+        $member = $this->db->query("
+            SELECT 
+                m.member_id,
+                CONCAT(m.first_name, ' ', m.last_name) as member_name,
+                m.is_loggedin,
+                ms.membership_plan,
+                ms.membership_start_date,
+                ms.membership_end_date,
+                ms.membership_status,
+                CASE 
+                    WHEN ms.membership_end_date < CURDATE() THEN 'Expired'
+                    ELSE ms.membership_status
+                END as calculated_status
+            FROM tbl_members m
+            LEFT JOIN (
+                SELECT member_id, membership_plan, membership_start_date, membership_end_date, membership_status, created_at,
+                       ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY created_at DESC) as rn
+                FROM tbl_memberships
+            ) ms ON m.member_id = ms.member_id AND ms.rn = 1
+            WHERE CAST(m.rfid_uid AS CHAR) = ?
+            LIMIT 1
+        ", [$rfid_uid])->getRowArray();
 
+        if (!$member) {
+            return $this->response->setJSON([
+                'status' => 'denied',
+                'message' => 'RFID not registered'
+            ]);
+        }
+
+        // Use calculated status
+        $member_status = $member['calculated_status'] ?? $member['membership_status'] ?? 'Pending';
+
+        if ($member_status !== 'Active') {
+            return $this->response->setJSON([
+                'status' => 'denied',
+                'message' => 'Membership not active'
+            ]);
+        }
+
+        if (!empty($member['membership_end_date']) &&
+            strtotime($member['membership_end_date']) < time()) {
+            return $this->response->setJSON([
+                'status' => 'denied',
+                'message' => 'Membership expired'
+            ]);
+        }
+
+        // =========================
+        // 🔴 CHECKOUT FLOW (SECOND TAP)
+        // =========================
+        if ($member['is_loggedin'] == 1) {
+
+            // update session
+            $session = $this->db->query("
+                SELECT checkin_id
+                FROM tbl_checkin_history
+                WHERE member_id = ?
+                AND status = 'Active'
+                ORDER BY checkin_id DESC
+                LIMIT 1
+            ", [$member['member_id']])->getRowArray();
+
+            if ($session) {
+                $this->db->query("
+                    UPDATE tbl_checkin_history
+                    SET checkout_time = NOW(),
+                        status = 'Completed'
+                    WHERE checkin_id = ?
+                ", [$session['checkin_id']]);
+            }
+
+            // set logged out
+            $this->db->query("
+                UPDATE tbl_members
+                SET is_loggedin = 0
+                WHERE member_id = ?
+            ", [$member['member_id']]);
+
+            return $this->response->setJSON([
+                'status' => 'checkout',
+                'message' => 'Checkout successful. See you again!'
+            ]);
+        }
+
+        // =========================
+        // 🟢 CHECK-IN FLOW (FIRST TAP)
+        // =========================
         return $this->response->setJSON([
-            'status' => 'checkout',
-            'message' => 'Checkout successful. See you again!'
+            'status' => 'allowed',
+            'member_name' => $member['member_name']
         ]);
     }
-
-    // =========================
-    // 🟢 CHECK-IN FLOW (FIRST TAP)
-    // =========================
-    return $this->response->setJSON([
-        'status' => 'allowed',
-        'member_name' => $member['member_name']
-    ]);
-}
 
     /**
      * =========================
      * PROCESS CHECK-IN
      * =========================
      */
-private function processCheckin()
-{
-    $rfid_uid = trim((string)$this->request->getPost('rfid_uid'));
+    private function processCheckin()
+    {
+        $rfid_uid = trim((string)$this->request->getPost('rfid_uid'));
 
-    if (empty($rfid_uid)) {
-        return redirect()->to('myclientdashboard');
+        if (empty($rfid_uid)) {
+            return redirect()->to('myclientdashboard');
+        }
+
+        $member = $this->db->query("
+            SELECT member_id, rfid_uid
+            FROM tbl_members
+            WHERE CAST(rfid_uid AS CHAR) = ?
+            LIMIT 1
+        ", [$rfid_uid])->getRowArray();
+
+        if (!$member) {
+            return redirect()->to('myclientlogin');
+        }
+
+        $member_id = $member['member_id'];
+
+        // =========================
+        // INSERT CHECK-IN ONLY
+        // =========================
+        $this->db->query("
+            INSERT INTO tbl_checkin_history
+            (member_id, rfid_uid, checkin_time, checkin_method, status)
+            VALUES (?, ?, NOW(), 'RFID', 'Active')
+        ", [$member_id, $rfid_uid]);
+
+        $this->db->query("
+            UPDATE tbl_members
+            SET is_loggedin = 1
+            WHERE member_id = ?
+        ", [$member_id]);
+
+        return redirect()->to('myclientdashboard?rfid_uid=' . urlencode($rfid_uid));
     }
-
-    $member = $this->db->query("
-        SELECT member_id
-        FROM tbl_members
-        WHERE CAST(rfid_uid AS CHAR) = ?
-        LIMIT 1
-    ", [$rfid_uid])->getRowArray();
-
-    if (!$member) {
-        return redirect()->to('myclientlogin');
-    }
-
-    $member_id = $member['member_id'];
-
-    // =========================
-    // INSERT CHECK-IN ONLY
-    // =========================
-    $this->db->query("
-        INSERT INTO tbl_checkin_history
-        (member_id, rfid_uid, checkin_time, checkin_method, status)
-        VALUES (?, ?, NOW(), 'RFID', 'Active')
-    ", [$member_id, $rfid_uid]);
-
-    $this->db->query("
-        UPDATE tbl_members
-        SET is_loggedin = 1
-        WHERE member_id = ?
-    ", [$member_id]);
-
-    return redirect()->to('myclientdashboard?rfid_uid=' . urlencode($rfid_uid));
-}
 }

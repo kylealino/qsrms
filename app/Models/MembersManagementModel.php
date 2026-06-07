@@ -83,16 +83,14 @@ class MembersManagementModel extends Model
                     gender, date_of_birth, age, email, mobile_number,
                     emergency_contact_name, emergency_contact_number, emergency_contact_relationship,
                     address, city, health_conditions, allergies, fitness_goals,
-                    experience_level, membership_plan, membership_start_date, membership_end_date,
-                    membership_status, waiver_signed, terms_accepted, created_by
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    experience_level, waiver_signed, terms_accepted, created_by
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ", [
                 $member_no, $rfid_uid, $last_name, $first_name, $middle_name,
                 $gender, $date_of_birth, $age, $email, $mobile_number,
                 $emergency_contact_name, $emergency_contact_number, $emergency_contact_relationship,
                 $address, $city, $health_conditions, $allergies, $fitness_goals,
-                $experience_level, $membership_plan, $membership_start_date, $membership_end_date,
-                $membership_status, $waiver_signed, $terms_accepted, $this->cuser
+                $experience_level, $waiver_signed, $terms_accepted, $this->cuser
             ]);
             
             if($query) {
@@ -108,16 +106,14 @@ class MembersManagementModel extends Model
                     gender = ?, date_of_birth = ?, age = ?, email = ?, mobile_number = ?,
                     emergency_contact_name = ?, emergency_contact_number = ?, emergency_contact_relationship = ?,
                     address = ?, city = ?, health_conditions = ?, allergies = ?, fitness_goals = ?,
-                    experience_level = ?, membership_plan = ?, membership_start_date = ?, membership_end_date = ?,
-                    membership_status = ?, waiver_signed = ?, terms_accepted = ?
+                    experience_level = ?, waiver_signed = ?, terms_accepted = ?
                 WHERE member_id = ?
             ", [
                 $member_no, $rfid_uid, $last_name, $first_name, $middle_name,
                 $gender, $date_of_birth, $age, $email, $mobile_number,
                 $emergency_contact_name, $emergency_contact_number, $emergency_contact_relationship,
                 $address, $city, $health_conditions, $allergies, $fitness_goals,
-                $experience_level, $membership_plan, $membership_start_date, $membership_end_date,
-                $membership_status, $waiver_signed, $terms_accepted, $member_id
+                $experience_level, $waiver_signed, $terms_accepted, $member_id
             ]);
             
             if($query) {
