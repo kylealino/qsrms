@@ -216,7 +216,7 @@ $goalWeight = 80;
     margin-bottom: 24px;
   }
   
-  /* Progress Photos - 2 columns */
+  /* Progress Photos - 2 columns with emphasis */
   .progress-grid-2cols {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -341,6 +341,73 @@ $goalWeight = 80;
     transform: scale(1.05);
     box-shadow: 0 4px 12px rgba(0,0,0,0.2);
   }
+
+  /* Skeleton Loading Styles */
+  .skeleton-wrapper {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 24px;
+  }
+
+  .skeleton-item {
+    background: #fff;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid #f0f0f0;
+  }
+
+  .skeleton-img {
+    width: 100%;
+    height: 220px;
+    background: #e8e8e8;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .skeleton-img::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(90deg, #e8e8e8 25%, #f0f0f0 50%, #e8e8e8 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  .skeleton-text {
+    padding: 16px;
+  }
+
+  .skeleton-line {
+    height: 14px;
+    background: #e8e8e8;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .skeleton-line::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(90deg, #e8e8e8 25%, #f0f0f0 50%, #e8e8e8 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+  }
+
+  .skeleton-line.short { width: 60%; }
+  .skeleton-line.medium { width: 80%; }
   
   @media (max-width: 768px) {
     .checkin-wrapper { flex-direction: column; }
@@ -354,6 +421,13 @@ $goalWeight = 80;
       gap: 20px;
     }
     .progress-img {
+      height: 200px;
+    }
+    .skeleton-wrapper {
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+    .skeleton-img {
       height: 200px;
     }
   }
@@ -505,6 +579,14 @@ toastr.options = { closeButton: true, progressBar: true, positionClass: "toast-t
     <span class="badge bg-success px-3 py-2"><i class="bi bi-shield-check"></i> <?= $member['membership_status']; ?> Member</span>
   </div>
 
+  <!-- ⭐ PROGRESS PHOTOS SECTION - MOVED TO TOP FOR EMPHASIS -->
+  <div class="stat-card mb-4">
+    <h6 class="section-title"><i class="bi bi-images me-2 text-danger"></i> Your Fitness Progress Photos</h6>
+    <div id="progressImagesContainer">
+      <!-- Skeleton loading will appear here -->
+    </div>
+  </div>
+
   <!-- Membership Card -->
   <div class="membership-card">
     <div class="row align-items-center">
@@ -631,17 +713,6 @@ toastr.options = { closeButton: true, progressBar: true, positionClass: "toast-t
         <i class="bi bi-star fs-1 text-info"></i>
         <div class="small fw-bold">3 Months</div>
         <small class="text-muted">Loyal Member</small>
-      </div>
-    </div>
-  </div>
-
-  <!-- Progress Photos Section (2 columns) -->
-  <div class="stat-card mb-4">
-    <h6 class="section-title"><i class="bi bi-images me-2 text-danger"></i> Fitness Progress Photos</h6>
-    <div id="progressImagesContainer">
-      <div class="text-center py-5">
-        <div class="spinner-border text-danger" role="status"></div>
-        <p class="mt-3 text-muted">Loading your progress photos...</p>
       </div>
     </div>
   </div>
@@ -797,8 +868,33 @@ function viewImage(imageUrl, notes) {
   $('#viewImageModal').modal('show');
 }
 
+// Show skeleton loading while images are being fetched
+function showSkeletonLoading() {
+  let skeletonHtml = '<div class="skeleton-wrapper">';
+  for (let i = 0; i < 4; i++) {
+    skeletonHtml += `
+      <div class="skeleton-item">
+        <div class="skeleton-img"></div>
+        <div class="skeleton-text">
+          <div class="skeleton-line short"></div>
+          <div class="skeleton-line medium"></div>
+        </div>
+      </div>
+    `;
+  }
+  skeletonHtml += '</div>';
+  $('#progressImagesContainer').html(skeletonHtml);
+}
+
 function loadProgressImages() {
-  if (!currentMemberId) return;
+  if (!currentMemberId) {
+    $('#progressImagesContainer').html(`<div class="empty-progress"><i class="bi bi-camera"></i><p class="mb-0">No progress photos uploaded yet</p><small class="text-muted">Upload photos to track your transformation!</small></div>`);
+    return;
+  }
+  
+  // Show skeleton loading immediately
+  showSkeletonLoading();
+
   $.ajax({
     type: "POST",
     url: "<?=site_url();?>membersmanagement",
@@ -851,7 +947,13 @@ const countdown = setInterval(function() {
 function resetTimer() { if(!autoLogoutTriggered){ timer = 15; timerDisplay.textContent = timer; timerAlert.style.background = '#fee2e2'; timerAlert.style.color = '#dc2626'; } }
 document.onmousemove = resetTimer; document.onkeypress = resetTimer; document.onclick = resetTimer; document.onscroll = resetTimer;
 
-$(document).ready(function() { if (currentMemberId) loadProgressImages(); });
+$(document).ready(function() { 
+  if (currentMemberId) {
+    loadProgressImages();
+  } else {
+    $('#progressImagesContainer').html(`<div class="empty-progress"><i class="bi bi-camera"></i><p class="mb-0">No progress photos uploaded yet</p><small class="text-muted">Upload photos to track your transformation!</small></div>`);
+  }
+});
 </script>
 
 <?php endif; ?>

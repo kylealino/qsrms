@@ -915,7 +915,7 @@ echo view('templates/myheader.php');
                     <div class="col-md-3 mb-3">
                         <label class="form-label required">Last Name</label>
                         <input type="text" name="last_name" class="form-control" value="<?=$last_name;?>" required>
-                    </div>
+                    </div>  
                     <div class="col-md-3 mb-3">
                         <label class="form-label required">First Name</label>
                         <input type="text" name="first_name" class="form-control" value="<?=$first_name;?>" required>

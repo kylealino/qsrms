@@ -435,6 +435,10 @@ echo view('templates/myheader.php');
                             <option value="12000" data-plan="12 Months">12 Months</option>
                         </select>
                     </div>
+                    <div class="col-md-2 mb-3">
+                        <label class="form-label">Amount</label>
+                        <input type="number" class="form-control" id="membership_amount" value="1000">
+                    </div>
                     <div class="col-md-3 mb-3">
                         <label class="form-label">Start Date</label>
                         <input type="date" name="membership_start_date" id="membership_start_date" class="form-control">
@@ -701,8 +705,14 @@ echo view('templates/myheader.php');
 <script src="<?=base_url('assets/js/pos/pos.js?v=1');?>"></script>
 
 <script>
+document.getElementById('membership_plan').addEventListener('change', function () {
+    document.getElementById('membership_amount').value = this.value;
+});
+</script>
+<script>
 
 let cartCounter = 0;
+
 
 function selectPOSType(type, element){
 
@@ -749,7 +759,7 @@ function selectPOSType(type, element){
 function addMembershipCart(){
 
     let member = $('#member_id option:selected').text();
-    let amount = parseFloat($('#membership_plan').val());
+    let amount = parseFloat($('#membership_amount').val());
 
     if($('#member_id').val() == ''){
         toastr.error('Please select member');
