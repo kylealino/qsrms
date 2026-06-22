@@ -37,6 +37,9 @@ $routes->post('possales', 'POSSalesController::index',['filter' => 'myauthuser']
 $routes->get('inventory', 'InventoryController::index',['filter' => 'myauthuser']);
 $routes->post('inventory', 'InventoryController::index',['filter' => 'myauthuser']);
 
+// PRODUCTS
+$routes->get('products', 'ProductsController::index',['filter' => 'myauthuser']);
+$routes->post('products', 'ProductsController::index',['filter' => 'myauthuser']);
 
 // EMAIL TEST
 $routes->get('testemail', 'TestEmail::index');

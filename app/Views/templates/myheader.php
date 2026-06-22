@@ -538,6 +538,14 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
             </a>
           </li>
 
+          <!-- PRODUCTS -->
+          <li class="sidebar-item <?= strpos($current_url, 'products') !== false ? 'active' : ''; ?>">
+              <a class="sidebar-link" href="<?=site_url();?>products?meaction=MAIN">
+                  <i class="ti ti-box"></i>
+                  <span>Products</span>
+              </a>
+          </li>
+
           <!-- ASSETS -->
           <li class="nav-small-cap">
             <span>ASSETS</span>
