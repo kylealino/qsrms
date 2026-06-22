@@ -630,7 +630,6 @@ echo view('templates/myheader.php');
                             <th>Product</th>
                             <th>Category</th>
                             <th>Stock</th>
-                            <th>Reorder Level</th>
                             <th>Selling Price</th>
                             <th>Status</th>
                         </tr>
@@ -657,8 +656,6 @@ echo view('templates/myheader.php');
                                     </span>
                                 <?php endif; ?>
                             </td>
-
-                            <td><?=$row['reorder_level'];?></td>
 
                             <td>
                                 ₱<?=number_format($row['selling_price'],2);?>
