@@ -704,7 +704,7 @@ $(document).ready(function () {
     });
 
     $('#currentInventoryTable').DataTable({
-        pageLength: 5,
+        pageLength: 10,
         lengthChange: false,
         order: [[2, 'asc']],
         language: {
