@@ -472,7 +472,7 @@ echo view('templates/myheader.php');
                     </div>
                     <div class="col-md-2 mb-3">
                         <label class="form-label">Amount</label>
-                        <input type="number" class="form-control" id="walkin_amount" value="100">
+                        <input type="number" class="form-control" id="walkin_amount" value="120">
                     </div>
                     <div class="col-md-2 mb-3 d-flex align-items-end">
                         <button type="button" class="btn btn-danger w-100" onclick="addWalkinCart()">
