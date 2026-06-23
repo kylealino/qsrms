@@ -579,15 +579,7 @@ toastr.options = { closeButton: true, progressBar: true, positionClass: "toast-t
     <span class="badge bg-success px-3 py-2"><i class="bi bi-shield-check"></i> <?= $member['membership_status']; ?> Member</span>
   </div>
 
-  <!-- ⭐ PROGRESS PHOTOS SECTION - MOVED TO TOP FOR EMPHASIS -->
-  <div class="stat-card mb-4">
-    <h6 class="section-title"><i class="bi bi-images me-2 text-danger"></i> Your Fitness Progress Photos</h6>
-    <div id="progressImagesContainer">
-      <!-- Skeleton loading will appear here -->
-    </div>
-  </div>
-
-  <!-- Membership Card -->
+    <!-- Membership Card -->
   <div class="membership-card">
     <div class="row align-items-center">
       <div class="col-md-7">
@@ -607,6 +599,41 @@ toastr.options = { closeButton: true, progressBar: true, positionClass: "toast-t
       </div>
     </div>
   </div>
+
+  <!-- ⭐ PROGRESS PHOTOS SECTION - MOVED TO TOP FOR EMPHASIS -->
+  <div class="stat-card mb-4">
+    <h6 class="section-title"><i class="bi bi-images me-2 text-danger"></i> Your Fitness Progress Photos</h6>
+    <div id="progressImagesContainer">
+      <!-- Skeleton loading will appear here -->
+    </div>
+  </div>
+
+    <!-- Recent Check-ins (still showing individual logs) -->
+  <div class="stat-card mb-4">
+    <h6 class="section-title"><i class="bi bi-clock-history me-2 text-danger"></i> Recent Check-ins</h6>
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead class="table-light">
+          <tr><th>Date</th><th>Time In</th><th>Time Out</th><th>Duration</th></tr>
+        </thead>
+        <tbody>
+          <?php foreach($recentCheckins as $check): ?>
+          <tr>
+            <td><?= date('M d, Y', strtotime($check['date'])); ?></td>
+            <td><?= $check['time_in']; ?></td>
+            <td><?= $check['time_out']; ?></td>
+            <td><span class="badge bg-success bg-opacity-10 text-success px-3 py-2"><?= $check['duration']; ?></span></td>
+          </tr>
+          <?php endforeach; ?>
+          <?php if(empty($recentCheckins)): ?>
+          <tr><td colspan="4" class="text-center py-4">No check-ins yet</td></tr>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+
 
   <!-- Enhanced Analytics Row (including KG metrics) -->
   <div class="row g-4 mb-4">
@@ -732,30 +759,7 @@ toastr.options = { closeButton: true, progressBar: true, positionClass: "toast-t
     </div>
   </div>
 
-  <!-- Recent Check-ins (still showing individual logs) -->
-  <div class="stat-card mb-4">
-    <h6 class="section-title"><i class="bi bi-clock-history me-2 text-danger"></i> Recent Check-ins</h6>
-    <div class="table-responsive">
-      <table class="table table-hover">
-        <thead class="table-light">
-          <tr><th>Date</th><th>Time In</th><th>Time Out</th><th>Duration</th></tr>
-        </thead>
-        <tbody>
-          <?php foreach($recentCheckins as $check): ?>
-          <tr>
-            <td><?= date('M d, Y', strtotime($check['date'])); ?></td>
-            <td><?= $check['time_in']; ?></td>
-            <td><?= $check['time_out']; ?></td>
-            <td><span class="badge bg-success bg-opacity-10 text-success px-3 py-2"><?= $check['duration']; ?></span></td>
-          </tr>
-          <?php endforeach; ?>
-          <?php if(empty($recentCheckins)): ?>
-          <tr><td colspan="4" class="text-center py-4">No check-ins yet</td></tr>
-          <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
-  </div>
+
 
   <!-- Personal Information -->
   <div class="stat-card mb-4">
@@ -887,43 +891,64 @@ function showSkeletonLoading() {
 }
 
 function loadProgressImages() {
-  if (!currentMemberId) {
-    $('#progressImagesContainer').html(`<div class="empty-progress"><i class="bi bi-camera"></i><p class="mb-0">No progress photos uploaded yet</p><small class="text-muted">Upload photos to track your transformation!</small></div>`);
-    return;
-  }
-  
-  // Show skeleton loading immediately
-  showSkeletonLoading();
-
-  $.ajax({
-    type: "POST",
-    url: "<?=site_url();?>membersmanagement",
-    data: { member_id: currentMemberId, meaction: 'GET-PROGRESS-IMAGES' },
-    dataType: 'json',
-    success: function(response) {
-      if(response.status == 'success' && response.data && response.data.length > 0){
-        renderProgressImages(response.data);
-      } else {
+    if (!currentMemberId) {
         $('#progressImagesContainer').html(`<div class="empty-progress"><i class="bi bi-camera"></i><p class="mb-0">No progress photos uploaded yet</p><small class="text-muted">Upload photos to track your transformation!</small></div>`);
-      }
-    },
-    error: function() {
-      $('#progressImagesContainer').html(`<div class="empty-progress"><i class="bi bi-bug"></i><p class="mb-0">Unable to load progress photos</p></div>`);
+        return;
     }
-  });
+    
+    // Show skeleton loading immediately
+    showSkeletonLoading();
+
+    $.ajax({
+        type: "POST",
+        url: "<?= site_url(); ?>myclientdashboard/getProgressImages",
+        data: { 
+            member_id: currentMemberId, 
+            meaction: 'GET-PROGRESS-IMAGES' 
+        },
+        dataType: 'json',
+        success: function(response) {
+            if(response.status == 'success' && response.data && response.data.length > 0){
+                renderProgressImages(response.data);
+            } else {
+                $('#progressImagesContainer').html(`<div class="empty-progress"><i class="bi bi-camera"></i><p class="mb-0">No progress photos uploaded yet</p><small class="text-muted">Upload photos to track your transformation!</small></div>`);
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('Error loading images:', error);
+            $('#progressImagesContainer').html(`<div class="empty-progress"><i class="bi bi-bug"></i><p class="mb-0">Unable to load progress photos</p><small class="text-muted">Please try again later</small></div>`);
+        }
+    });
 }
 
 function renderProgressImages(images) {
-  let html = '<div class="progress-grid-2cols">';
-  images.forEach(function(img) {
-    let imageUrl = '<?= base_url(); ?>/' + img.image_path;
-    let quarterDisplay = img.quarter + ' ' + img.year;
-    let uploadedDate = img.uploaded_date || 'Unknown date';
-    let notesText = img.notes || '';
-    html += `<div class="progress-item"><div class="progress-img-container" onclick="viewImage('${imageUrl}', '${escapeHtml(notesText)}')"><img src="${imageUrl}" class="progress-img" alt="Progress ${quarterDisplay}"><div class="progress-badge"><i class="bi bi-calendar3 me-1"></i> ${quarterDisplay}</div></div><div class="progress-info"><div class="progress-date"><i class="bi bi-clock"></i> Uploaded: ${uploadedDate}</div>${notesText ? `<p class="progress-notes"><i class="bi bi-chat-dots me-1"></i> ${escapeHtml(notesText)}</p>` : ''}</div></div>`;
-  });
-  html += '</div>';
-  $('#progressImagesContainer').html(html);
+    let html = '<div class="progress-grid-2cols">';
+    images.forEach(function(img) {
+        // Construct the full image URL - adjust base_url as needed
+        let imageUrl = '<?= base_url(); ?>' + '/' + img.image_path;
+        let quarterDisplay = img.quarter + ' ' + img.year;
+        let uploadedDate = img.uploaded_date || 'Unknown date';
+        let notesText = img.notes || '';
+        
+        html += `
+            <div class="progress-item">
+                <div class="progress-img-container" onclick="viewImage('${imageUrl}', '${escapeHtml(notesText)}')">
+                    <img src="${imageUrl}" class="progress-img" alt="Progress ${quarterDisplay}" onerror="this.src='<?= base_url(); ?>/assets/images/placeholder.jpg'">
+                    <div class="progress-badge">
+                        <i class="bi bi-calendar3 me-1"></i> ${quarterDisplay}
+                    </div>
+                </div>
+                <div class="progress-info">
+                    <div class="progress-date">
+                        <i class="bi bi-clock"></i> Uploaded: ${uploadedDate}
+                    </div>
+                    ${notesText ? `<p class="progress-notes"><i class="bi bi-chat-dots me-1"></i> ${escapeHtml(notesText)}</p>` : ''}
+                </div>
+            </div>
+        `;
+    });
+    html += '</div>';
+    $('#progressImagesContainer').html(html);
 }
 
 function escapeHtml(text) {

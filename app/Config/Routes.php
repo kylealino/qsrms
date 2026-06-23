@@ -17,6 +17,9 @@ $routes->add('myclientlogout', 'MyClientDashboard::logout');
 $routes->get('myclientdashboard', 'MyClientDashboard::index');
 $routes->post('myclientdashboard', 'MyClientDashboard::index');
 
+// Add this route for AJAX calls
+$routes->post('myclientdashboard/getProgressImages', 'MyClientDashboard::getProgressImages');
+
 //MEMBERS MANAGEMENT
 $routes->get('membersmanagement', 'MembersManagementController::index',['filter' => 'myauthuser']);
 $routes->post('membersmanagement', 'MembersManagementController::index',['filter' => 'myauthuser']);

@@ -8,6 +8,10 @@ use CodeIgniter\Images\Handlers\ImageMagickHandler;
 
 class Images extends BaseConfig
 {
+    public $baseUrl = 'http://localhost/mjeshter-fgym-portal/';
+    
+    // Upload path for images (on the server)
+    public $uploadPath = 'C:/xampp/htdocs/mjeshter-fgym-portal/public/uploads/progress_images/';
     /**
      * Default handler used if no other handler is specified.
      */

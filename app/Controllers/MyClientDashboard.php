@@ -344,4 +344,59 @@ class MyClientDashboard extends BaseController
 
         return redirect()->to('myclientdashboard?rfid_uid=' . urlencode($rfid_uid));
     }
+
+    /**
+ * =========================
+ * GET PROGRESS IMAGES (AJAX)
+ * =========================
+ */
+    public function getProgressImages(){
+        // Check if it's an AJAX request
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON([
+                'status' => 'error',
+                'message' => 'Invalid request'
+            ]);
+        }
+
+        $member_id = $this->request->getPost('member_id');
+        $meaction = $this->request->getPost('meaction');
+
+        if ($meaction !== 'GET-PROGRESS-IMAGES' || empty($member_id)) {
+            return $this->response->setJSON([
+                'status' => 'error',
+                'message' => 'Invalid parameters'
+            ]);
+        }
+
+        // Fetch progress images from database
+        $images = $this->db->query("
+            SELECT 
+                progress_id,
+                member_id,
+                quarter,
+                year,
+                image_path,
+                notes,
+                uploaded_by,
+                uploaded_at,
+                DATE_FORMAT(uploaded_at, '%M %d, %Y') as uploaded_date
+            FROM tbl_member_progress_images
+            WHERE member_id = ?
+            ORDER BY year DESC, 
+                    FIELD(quarter, 'Q4', 'Q3', 'Q2', 'Q1') DESC
+        ", [$member_id])->getResultArray();
+
+        if (!empty($images)) {
+            return $this->response->setJSON([
+                'status' => 'success',
+                'data' => $images
+            ]);
+        } else {
+            return $this->response->setJSON([
+                'status' => 'error',
+                'message' => 'No images found'
+            ]);
+        }
+    }
 }

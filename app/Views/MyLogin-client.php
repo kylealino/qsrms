@@ -169,135 +169,142 @@ $(document).ready(function() {
 });
 
 (function(){
-  const form = document.getElementById('checkinForm');
-  const input = document.getElementById('rfid_input');
-  const hidden = document.getElementById('rfid_uid_hidden');
-  const statusEl = document.getElementById('scanStatus');
-  const textEl = document.getElementById('scanText');
-  const scanPanel = document.getElementById('scanPanel');
 
   let processing = false;
 
-  function showError(message){
-    toastr.clear();
-    toastr.error(message || 'Access Denied', 'Access Denied');
+  const form = document.getElementById('checkinForm');
+  const hidden = document.getElementById('rfid_uid_hidden');
 
-    textEl.innerText = "Access Denied";
-    statusEl.innerText = message || 'Invalid card';
-    scanPanel.style.borderColor = "#dc3545";
+  const scanText = document.getElementById('scanText');
+  const scanStatus = document.getElementById('scanStatus');
+  const scanPanel = document.getElementById('scanPanel');
 
-    setTimeout(() => {
-      textEl.innerText = "Ready";
-      statusEl.innerText = "Waiting RFID...";
-      scanPanel.style.borderColor = "#eef2f6";
-      processing = false;
-      input.value = "";
-      input.focus();
-    }, 2000);
+  function resetUI(){
+    scanText.innerText = "Ready";
+    scanStatus.innerText = "Waiting RFID...";
+    scanPanel.style.borderColor = "#eef2f6";
+    processing = false;
   }
 
-  function showSuccess(memberName){
+  function showError(msg){
     toastr.clear();
-    toastr.success('Welcome ' + memberName + '!', 'Access Granted');
+    toastr.error(msg || "Access Denied");
 
-    textEl.innerText = "Access Granted";
-    statusEl.innerText = "Welcome " + memberName + "!";
+    scanText.innerText = "Access Denied";
+    scanStatus.innerText = msg || "Invalid card";
+    scanPanel.style.borderColor = "#dc3545";
+
+    setTimeout(resetUI, 2000);
+  }
+
+  function showSuccess(name){
+    toastr.clear();
+    toastr.success("Welcome " + name + "!");
+
+    scanText.innerText = "Access Granted";
+    scanStatus.innerText = "Welcome " + name + "!";
     scanPanel.style.borderColor = "#28a745";
+  }
 
-    setTimeout(() => {
-      // ✅ CLEAN FIX: NO LOOPING, ONLY ONE SUBMIT
-      processing = false;
-      input.value = "";
-      input.focus();
-
-      // ONLY RUN IF YOU REALLY WANT REDIRECT AFTER CHECK-IN
-      form.submit();
-
-    }, 1500);
+  // =========================
+  // CHECK-IN FLOW (REDIRECT)
+  // =========================
+  function proceedCheckin(uid){
+    hidden.value = uid;
+    form.submit(); // your ORIGINAL system preserved
   }
 
   function validateRFID(uid){
+
     if(processing) return;
     processing = true;
 
-    textEl.innerText = "Validating...";
-    statusEl.innerText = "Checking RFID card...";
+    scanText.innerText = "Validating...";
+    scanStatus.innerText = "Checking RFID...";
 
-    $.ajax({
-      type: "POST",
-      url: "<?=site_url();?>myclientdashboard",
-      data: { rfid_uid: uid, meaction: 'VALIDATE-RFID' },
-      dataType: "json",
-      success: function(response){
-
-        // =========================
-        // 🔴 CHECKOUT (SECOND TAP)
-        // =========================
-        if(response.status === 'checkout'){
-
-          toastr.clear();
-          toastr.info(response.message, 'Checked Out');
-
-          textEl.innerText = "Checked Out";
-          statusEl.innerText = response.message;
-          scanPanel.style.borderColor = "#17a2b8";
-
-          processing = false;
-          input.value = "";
-
-          setTimeout(() => {
-            textEl.innerText = "Ready";
-            statusEl.innerText = "Waiting RFID...";
-            scanPanel.style.borderColor = "#eef2f6";
-
-            input.focus(); // stay on login page
-          }, 2000);
-
-          return;
-        }
-
-        // =========================
-        // 🟢 CHECK-IN (FIRST TAP)
-        // =========================
-        if(response.status === 'allowed') {
-          hidden.value = uid;
-          showSuccess(response.member_name);
-          return;
-        }
-
-        // =========================
-        // ❌ ERROR
-        // =========================
-        showError(response.message);
-
+    fetch("<?=site_url();?>myclientdashboard", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded"
       },
-      error: function(){
-        showError("Server error");
+      body: new URLSearchParams({
+        rfid_uid: uid,
+        meaction: "VALIDATE-RFID"
+      })
+    })
+    .then(res => res.json())
+    .then(res => {
+
+      // =========================
+      // 🔴 CHECKOUT (NO REDIRECT)
+      // =========================
+      if(res.status === "checkout"){
+
+        toastr.info(res.message, "Checked Out");
+
+        setTimeout(() => {
+          resetUI(); // ONLY RESET UI
+        }, 1500);
+
+        return;
       }
+
+      // =========================
+      // 🟢 CHECK-IN (REDIRECT FLOW)
+      // =========================
+      if(res.status === "allowed"){
+
+        showSuccess(res.member_name);
+
+        setTimeout(() => {
+          proceedCheckin(uid); // REDIRECT ONLY HERE
+        }, 1200);
+
+        return;
+      }
+
+      // =========================
+      // ❌ ERROR
+      // =========================
+      showError(res.message);
+
+    })
+    .catch(() => {
+      showError("Server error");
+    })
+    .finally(() => {
+      setTimeout(() => processing = false, 500);
     });
   }
 
-  input.addEventListener('keypress', function(e){
-    if(e.key === 'Enter'){
-      e.preventDefault();
+  // =========================
+  // WEBSOCKET LISTENER
+  // =========================
+  const ws = new WebSocket("ws://localhost:6789");
 
-      const uid = this.value.trim();
-      this.value = "";
+  ws.onopen = function(){
+    console.log("RFID Connected");
+    toastr.success("RFID Live Connected");
+  };
 
-      if(uid !== ''){
-        validateRFID(uid);
-      }
-    }
-  });
+  ws.onmessage = function(event){
 
-  setInterval(() => {
-    if(document.activeElement !== input && !processing){
-      input.focus();
-    }
-  }, 500);
+    const uid = event.data.trim();
+
+    if(!uid || processing) return;
+
+    console.log("RFID RECEIVED:", uid);
+
+    setTimeout(() => {
+      validateRFID(uid);
+    }, 0);
+  };
+
+  ws.onerror = function(){
+    toastr.error("RFID connection failed");
+  };
 
 })();
 </script>
-
 </body>
 </html>
