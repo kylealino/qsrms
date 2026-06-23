@@ -25,6 +25,20 @@ class InventoryModel extends Model
             return ['status' => 'error', 'message' => 'All fields are required!'];
         }
 
+        // =============================================
+        // CHECK IF PRODUCT ALREADY EXISTS
+        // =============================================
+        $check_product = $this->db->query("
+            SELECT product_id, product_name 
+            FROM tbl_products 
+            WHERE product_name = ? AND status = 'ACTIVE'
+        ", [$product_name]);
+
+        if($check_product->getNumRows() > 0) {
+            $existing = $check_product->getRowArray();
+            return ['status' => 'error', 'message' => 'Product "' . $existing['product_name'] . '" already exists in the system!'];
+        }
+
         $reference_no = $this->get_ctr_stockin('STOCKIN','CTRL_NO01');
 
         // Insert into products
