@@ -531,3 +531,106 @@ in APPPATH\Controllers\MembersManagementController.php on line 9.
  8 SYSTEMPATH\Boot.php(334): CodeIgniter\CodeIgniter->run()
  9 SYSTEMPATH\Boot.php(67): CodeIgniter\Boot::runCodeIgniter(Object(CodeIgniter\CodeIgniter))
 10 FCPATH\index.php(56): CodeIgniter\Boot::bootWeb(Object(Config\Paths))
+CRITICAL - 2026-06-23 15:39:36 --> ErrorException: Undefined variable $allMonths
+[Method: GET, Route: myadmindashboard]
+in APPPATH\Views\MyAdminDashboard.php on line 881.
+ 1 APPPATH\Views\MyAdminDashboard.php(881): CodeIgniter\Debug\Exceptions->errorHandler(2, 'Undefined variable $allMonths', 'C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php', 881)
+ 2 SYSTEMPATH\View\View.php(224): include('C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php')
+ 3 SYSTEMPATH\View\View.php(227): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+ 4 SYSTEMPATH\Common.php(1173): CodeIgniter\View\View->render('MyAdminDashboard', [], true)
+ 5 APPPATH\Controllers\MyAdminDashboard.php(18): view('MyAdminDashboard')
+ 6 SYSTEMPATH\CodeIgniter.php(933): App\Controllers\MyAdminDashboard->index()
+ 7 SYSTEMPATH\CodeIgniter.php(507): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\MyAdminDashboard))
+ 8 SYSTEMPATH\CodeIgniter.php(354): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+ 9 SYSTEMPATH\Boot.php(334): CodeIgniter\CodeIgniter->run()
+10 SYSTEMPATH\Boot.php(67): CodeIgniter\Boot::runCodeIgniter(Object(CodeIgniter\CodeIgniter))
+11 FCPATH\index.php(56): CodeIgniter\Boot::bootWeb(Object(Config\Paths))
+CRITICAL - 2026-06-23 15:42:56 --> ErrorException: Undefined global variable $timeSlots
+[Method: GET, Route: myadmindashboard]
+in APPPATH\Views\MyAdminDashboard.php on line 151.
+ 1 APPPATH\Views\MyAdminDashboard.php(151): CodeIgniter\Debug\Exceptions->errorHandler(2, 'Undefined global variable $timeSlots', 'C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php', 151)
+ 2 APPPATH\Views\MyAdminDashboard.php(1039): isEventAtSlot([...], 1, '08:00')
+ 3 SYSTEMPATH\View\View.php(224): include('C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php')
+ 4 SYSTEMPATH\View\View.php(227): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+ 5 SYSTEMPATH\Common.php(1173): CodeIgniter\View\View->render('MyAdminDashboard', [], true)
+ 6 APPPATH\Controllers\MyAdminDashboard.php(18): view('MyAdminDashboard')
+ 7 SYSTEMPATH\CodeIgniter.php(933): App\Controllers\MyAdminDashboard->index()
+ 8 SYSTEMPATH\CodeIgniter.php(507): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\MyAdminDashboard))
+ 9 SYSTEMPATH\CodeIgniter.php(354): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+10 SYSTEMPATH\Boot.php(334): CodeIgniter\CodeIgniter->run()
+11 SYSTEMPATH\Boot.php(67): CodeIgniter\Boot::runCodeIgniter(Object(CodeIgniter\CodeIgniter))
+12 FCPATH\index.php(56): CodeIgniter\Boot::bootWeb(Object(Config\Paths))
+CRITICAL - 2026-06-23 15:46:15 --> ErrorException: Undefined global variable $timeSlots
+[Method: GET, Route: myadmindashboard]
+in APPPATH\Views\MyAdminDashboard.php on line 147.
+ 1 APPPATH\Views\MyAdminDashboard.php(147): CodeIgniter\Debug\Exceptions->errorHandler(2, 'Undefined global variable $timeSlots', 'C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php', 147)
+ 2 APPPATH\Views\MyAdminDashboard.php(1028): isEventAtSlot([...], 1, '08:00')
+ 3 SYSTEMPATH\View\View.php(224): include('C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php')
+ 4 SYSTEMPATH\View\View.php(227): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+ 5 SYSTEMPATH\Common.php(1173): CodeIgniter\View\View->render('MyAdminDashboard', [], true)
+ 6 APPPATH\Controllers\MyAdminDashboard.php(18): view('MyAdminDashboard')
+ 7 SYSTEMPATH\CodeIgniter.php(933): App\Controllers\MyAdminDashboard->index()
+ 8 SYSTEMPATH\CodeIgniter.php(507): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\MyAdminDashboard))
+ 9 SYSTEMPATH\CodeIgniter.php(354): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+10 SYSTEMPATH\Boot.php(334): CodeIgniter\CodeIgniter->run()
+11 SYSTEMPATH\Boot.php(67): CodeIgniter\Boot::runCodeIgniter(Object(CodeIgniter\CodeIgniter))
+12 FCPATH\index.php(56): CodeIgniter\Boot::bootWeb(Object(Config\Paths))
+CRITICAL - 2026-06-23 15:46:18 --> ErrorException: Undefined global variable $timeSlots
+[Method: GET, Route: myadmindashboard]
+in APPPATH\Views\MyAdminDashboard.php on line 147.
+ 1 APPPATH\Views\MyAdminDashboard.php(147): CodeIgniter\Debug\Exceptions->errorHandler(2, 'Undefined global variable $timeSlots', 'C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php', 147)
+ 2 APPPATH\Views\MyAdminDashboard.php(1028): isEventAtSlot([...], 1, '08:00')
+ 3 SYSTEMPATH\View\View.php(224): include('C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php')
+ 4 SYSTEMPATH\View\View.php(227): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+ 5 SYSTEMPATH\Common.php(1173): CodeIgniter\View\View->render('MyAdminDashboard', [], true)
+ 6 APPPATH\Controllers\MyAdminDashboard.php(18): view('MyAdminDashboard')
+ 7 SYSTEMPATH\CodeIgniter.php(933): App\Controllers\MyAdminDashboard->index()
+ 8 SYSTEMPATH\CodeIgniter.php(507): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\MyAdminDashboard))
+ 9 SYSTEMPATH\CodeIgniter.php(354): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+10 SYSTEMPATH\Boot.php(334): CodeIgniter\CodeIgniter->run()
+11 SYSTEMPATH\Boot.php(67): CodeIgniter\Boot::runCodeIgniter(Object(CodeIgniter\CodeIgniter))
+12 FCPATH\index.php(56): CodeIgniter\Boot::bootWeb(Object(Config\Paths))
+CRITICAL - 2026-06-23 15:48:10 --> TypeError: array_search(): Argument #2 ($haystack) must be of type array, null given
+[Method: GET, Route: myadmindashboard]
+in APPPATH\Views\MyAdminDashboard.php on line 149.
+ 1 APPPATH\Views\MyAdminDashboard.php(149): array_search('08:00', null)
+ 2 APPPATH\Views\MyAdminDashboard.php(1035): isEventAtSlot([...], 1, '08:00')
+ 3 SYSTEMPATH\View\View.php(224): include('C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php')
+ 4 SYSTEMPATH\View\View.php(227): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+ 5 SYSTEMPATH\Common.php(1173): CodeIgniter\View\View->render('MyAdminDashboard', [], true)
+ 6 APPPATH\Controllers\MyAdminDashboard.php(18): view('MyAdminDashboard')
+ 7 SYSTEMPATH\CodeIgniter.php(933): App\Controllers\MyAdminDashboard->index()
+ 8 SYSTEMPATH\CodeIgniter.php(507): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\MyAdminDashboard))
+ 9 SYSTEMPATH\CodeIgniter.php(354): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+10 SYSTEMPATH\Boot.php(334): CodeIgniter\CodeIgniter->run()
+11 SYSTEMPATH\Boot.php(67): CodeIgniter\Boot::runCodeIgniter(Object(CodeIgniter\CodeIgniter))
+12 FCPATH\index.php(56): CodeIgniter\Boot::bootWeb(Object(Config\Paths))
+CRITICAL - 2026-06-23 15:55:45 --> ErrorException: Undefined global variable $timeSlots
+[Method: GET, Route: myadmindashboard]
+in APPPATH\Views\MyAdminDashboard.php on line 151.
+ 1 APPPATH\Views\MyAdminDashboard.php(151): CodeIgniter\Debug\Exceptions->errorHandler(2, 'Undefined global variable $timeSlots', 'C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php', 151)
+ 2 APPPATH\Views\MyAdminDashboard.php(1039): isEventAtSlot([...], 1, '08:00')
+ 3 SYSTEMPATH\View\View.php(224): include('C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php')
+ 4 SYSTEMPATH\View\View.php(227): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+ 5 SYSTEMPATH\Common.php(1173): CodeIgniter\View\View->render('MyAdminDashboard', [], true)
+ 6 APPPATH\Controllers\MyAdminDashboard.php(18): view('MyAdminDashboard')
+ 7 SYSTEMPATH\CodeIgniter.php(933): App\Controllers\MyAdminDashboard->index()
+ 8 SYSTEMPATH\CodeIgniter.php(507): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\MyAdminDashboard))
+ 9 SYSTEMPATH\CodeIgniter.php(354): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+10 SYSTEMPATH\Boot.php(334): CodeIgniter\CodeIgniter->run()
+11 SYSTEMPATH\Boot.php(67): CodeIgniter\Boot::runCodeIgniter(Object(CodeIgniter\CodeIgniter))
+12 FCPATH\index.php(56): CodeIgniter\Boot::bootWeb(Object(Config\Paths))
+CRITICAL - 2026-06-23 15:55:48 --> ErrorException: Undefined variable $allMonths
+[Method: GET, Route: myadmindashboard]
+in APPPATH\Views\MyAdminDashboard.php on line 881.
+ 1 APPPATH\Views\MyAdminDashboard.php(881): CodeIgniter\Debug\Exceptions->errorHandler(2, 'Undefined variable $allMonths', 'C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php', 881)
+ 2 SYSTEMPATH\View\View.php(224): include('C:\\xampp\\htdocs\\qsrms\\app\\Views\\MyAdminDashboard.php')
+ 3 SYSTEMPATH\View\View.php(227): CodeIgniter\View\View->CodeIgniter\View\{closure}()
+ 4 SYSTEMPATH\Common.php(1173): CodeIgniter\View\View->render('MyAdminDashboard', [], true)
+ 5 APPPATH\Controllers\MyAdminDashboard.php(18): view('MyAdminDashboard')
+ 6 SYSTEMPATH\CodeIgniter.php(933): App\Controllers\MyAdminDashboard->index()
+ 7 SYSTEMPATH\CodeIgniter.php(507): CodeIgniter\CodeIgniter->runController(Object(App\Controllers\MyAdminDashboard))
+ 8 SYSTEMPATH\CodeIgniter.php(354): CodeIgniter\CodeIgniter->handleRequest(null, Object(Config\Cache), false)
+ 9 SYSTEMPATH\Boot.php(334): CodeIgniter\CodeIgniter->run()
+10 SYSTEMPATH\Boot.php(67): CodeIgniter\Boot::runCodeIgniter(Object(CodeIgniter\CodeIgniter))
+11 FCPATH\index.php(56): CodeIgniter\Boot::bootWeb(Object(Config\Paths))

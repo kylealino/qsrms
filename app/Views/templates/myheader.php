@@ -36,28 +36,34 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <link rel="shortcut icon" type="image/png" href="<?=base_url('assets/images/logos/gym-logo.png')?>" />
-  <title>MJESHTER FITNESS GYM | Management System</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <title>QCPD Shooting Range | Management System</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.30.0/tabler-icons.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   
   <style>
-    /* ===================== */
-    /* MJESHTER FITNESS GYM - PROFESSIONAL BLACK/RED/WHITE THEME */
-    /* ===================== */
+    /* ============================================ */
+    /* QCPD SHOOTING RANGE - TACTICAL DARK/BLUE THEME */
+    /* MATCHES LOGIN PAGE EXACTLY */
+    /* ============================================ */
     :root {
-      --gym-red: #dc2626;
-      --gym-red-dark: #b91c1c;
-      --gym-red-light: #ef4444;
-      --gym-black: #0a0a0a;
-      --gym-black-light: #111111;
-      --gym-white: #ffffff;
-      --gym-gray: #9ca3af;
-      --gym-gray-dark: #6b7280;
-      --gym-border: rgba(255, 255, 255, 0.06);
-      --gym-hover: rgba(220, 38, 38, 0.1);
+      --qcpd-bg-dark: #0b0d10;
+      --qcpd-bg-card: #0f1217;
+      --qcpd-blue: #4fc3ff;
+      --qcpd-blue-dark: #0091ea;
+      --qcpd-blue-deep: #0a2a44;
+      --qcpd-blue-mid: #0b2a44;
+      --qcpd-text-white: #f0f4fa;
+      --qcpd-text-light: #a0b8cc;
+      --qcpd-text-muted: #7a93aa;
+      --qcpd-border: rgba(255, 255, 255, 0.06);
+      --qcpd-border-light: rgba(0, 150, 255, 0.15);
+      --qcpd-hover: rgba(79, 195, 255, 0.08);
+      --qcpd-active: rgba(79, 195, 255, 0.12);
+      --qcpd-white: #f5f9ff;
+      --qcpd-gray: #9ca3af;
     }
 
     * {
@@ -68,17 +74,17 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
 
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background: #f8f9fa;
+      background: #f0f4f8;
       overflow-x: hidden;
     }
 
-    /* ===================== */
-    /* SIDEBAR */
-    /* ===================== */
+    /* ============================================ */
+    /* SIDEBAR - Dark tactical (matches login left side) */
+    /* ============================================ */
     .left-sidebar {
-      background: var(--gym-black);
-      box-shadow: 4px 0 20px rgba(0,0,0,0.3);
-      border-right: 1px solid var(--gym-border);
+      background: var(--qcpd-bg-dark);
+      box-shadow: 4px 0 30px rgba(0,0,0,0.4);
+      border-right: 1px solid rgba(79, 195, 255, 0.06);
       position: fixed;
       top: 0;
       left: 0;
@@ -92,7 +98,6 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
       flex-direction: column;
     }
 
-    /* Collapsed Sidebar */
     .left-sidebar.collapsed {
       width: 80px;
     }
@@ -118,21 +123,17 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
       justify-content: center;
     }
 
-    /* Scrollbar */
     .left-sidebar::-webkit-scrollbar {
       width: 3px;
     }
-
     .left-sidebar::-webkit-scrollbar-track {
       background: transparent;
     }
-
     .left-sidebar::-webkit-scrollbar-thumb {
-      background: var(--gym-red);
+      background: var(--qcpd-blue);
       border-radius: 3px;
     }
 
-    /* Mobile Sidebar */
     @media (max-width: 768px) {
       .left-sidebar {
         transform: translateX(-100%);
@@ -154,12 +155,12 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
 
     .brand-logo {
       padding: 20px 24px;
-      border-bottom: 1px solid var(--gym-border);
-      background: var(--gym-black);
+      border-bottom: 1px solid rgba(79, 195, 255, 0.06);
+      background: var(--qcpd-bg-dark);
     }
 
     .brand-logo a {
-      color: var(--gym-white);
+      color: var(--qcpd-text-white);
       font-weight: 700;
       font-size: 1rem;
       display: flex;
@@ -168,14 +169,39 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
       text-decoration: none;
     }
 
+    .brand-logo .shield-icon {
+      width: 40px;
+      height: 40px;
+      background: linear-gradient(145deg, #0f2840, #0a1a2a);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(79, 195, 255, 0.2);
+      box-shadow: 0 6px 16px -4px rgba(0,0,0,0.6);
+      flex-shrink: 0;
+    }
+
+    .brand-logo .shield-icon i {
+      font-size: 20px;
+      color: var(--qcpd-blue);
+      filter: drop-shadow(0 0 6px rgba(0,150,255,0.2));
+    }
+
     .brand-text {
-      font-size: 0.95rem;
+      font-size: 0.9rem;
       letter-spacing: 0.5px;
       font-weight: 700;
+      color: var(--qcpd-text-white);
     }
 
     .brand-text span {
-      color: var(--gym-red);
+      color: var(--qcpd-blue);
+      font-weight: 800;
+      background: linear-gradient(135deg, #4fc3ff, #0091ea);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
     }
 
     /* Sidebar Navigation */
@@ -189,7 +215,7 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
     }
 
     .nav-small-cap span {
-      color: var(--gym-gray);
+      color: var(--qcpd-text-muted);
       font-size: 0.6rem;
       letter-spacing: 1px;
       text-transform: uppercase;
@@ -206,7 +232,7 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
       gap: 12px;
       padding: 10px 20px;
       margin: 2px 12px;
-      color: var(--gym-gray);
+      color: var(--qcpd-text-muted);
       border-radius: 10px;
       transition: all 0.2s ease;
       text-decoration: none;
@@ -215,13 +241,14 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
     }
 
     .sidebar-link:hover {
-      background: var(--gym-hover);
-      color: var(--gym-white);
+      background: var(--qcpd-hover);
+      color: var(--qcpd-text-white);
     }
 
     .sidebar-item.active .sidebar-link {
-      background: var(--gym-red);
-      color: var(--gym-white);
+      background: var(--qcpd-active);
+      color: var(--qcpd-blue);
+      border: 1px solid rgba(79, 195, 255, 0.1);
     }
 
     .sidebar-link i, .sidebar-link .ti {
@@ -232,7 +259,7 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
     /* Sidebar Footer - Logout */
     .sidebar-footer {
       padding: 20px 20px 30px 20px;
-      border-top: 1px solid var(--gym-border);
+      border-top: 1px solid rgba(79, 195, 255, 0.06);
       margin-top: auto;
     }
 
@@ -241,18 +268,20 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
       align-items: center;
       gap: 12px;
       padding: 10px 16px;
-      color: var(--gym-gray);
+      color: var(--qcpd-text-muted);
       border-radius: 10px;
       transition: all 0.2s ease;
       text-decoration: none;
       font-size: 0.85rem;
       font-weight: 500;
-      background: rgba(220, 38, 38, 0.08);
+      background: rgba(79, 195, 255, 0.04);
+      border: 1px solid rgba(79, 195, 255, 0.06);
     }
 
     .logout-link:hover {
-      background: var(--gym-red);
-      color: var(--gym-white);
+      background: rgba(79, 195, 255, 0.12);
+      color: var(--qcpd-blue);
+      border-color: rgba(79, 195, 255, 0.15);
     }
 
     .logout-link i {
@@ -260,9 +289,9 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
       width: 24px;
     }
 
-    /* ===================== */
+    /* ============================================ */
     /* PAGE WRAPPER */
-    /* ===================== */
+    /* ============================================ */
     .page-wrapper {
       margin-left: 280px;
       transition: margin-left 0.3s ease;
@@ -284,13 +313,13 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
       }
     }
 
-    /* ===================== */
-    /* TOPBAR */
-    /* ===================== */
+    /* ============================================ */
+    /* TOPBAR - Clean white (matches login right side) */
+    /* ============================================ */
     .topbar {
-      background: var(--gym-white);
-      border-bottom: 1px solid #e5e7eb;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      background: var(--qcpd-white);
+      border-bottom: 1px solid #d7e2ec;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
       position: sticky;
       top: 0;
       z-index: 999;
@@ -325,15 +354,15 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
 
     #headerCollapse i, .mobile-menu-toggle i {
       font-size: 1.4rem;
-      color: var(--gym-black);
+      color: #0f1f2e;
     }
 
     #headerCollapse:hover, .mobile-menu-toggle:hover {
-      background: rgba(220, 38, 38, 0.1);
+      background: rgba(79, 195, 255, 0.08);
     }
 
     #headerCollapse:hover i, .mobile-menu-toggle:hover i {
-      color: var(--gym-red);
+      color: var(--qcpd-blue-dark);
     }
 
     .mobile-menu-toggle {
@@ -348,7 +377,7 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
 
     /* User Profile */
     .user-profile-img img {
-      border: none;
+      border: 2px solid #d7e2ec;
       transition: 0.2s;
       border-radius: 50%;
       width: 38px;
@@ -357,27 +386,27 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
     }
 
     .user-profile-img img:hover {
+      border-color: var(--qcpd-blue);
       transform: scale(1.05);
-      opacity: 0.9;
     }
 
     .dropdown-menu {
       border-radius: 12px;
-      border: 1px solid #e5e7eb;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+      border: 1px solid #d7e2ec;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
       min-width: 260px;
       padding: 0;
     }
 
     .profile-dropdown {
-      background: var(--gym-white);
+      background: var(--qcpd-white);
       border-radius: 12px;
       overflow: hidden;
     }
 
     .profile-dropdown .dropdown-header {
-      background: linear-gradient(135deg, var(--gym-red) 0%, var(--gym-red-dark) 100%);
-      color: var(--gym-white);
+      background: linear-gradient(145deg, #0f2840, #0a1a2a);
+      color: var(--qcpd-white);
       padding: 14px 18px;
     }
 
@@ -392,25 +421,25 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
       align-items: center;
       gap: 12px;
       padding: 14px 18px;
-      border-bottom: 1px solid #e5e7eb;
+      border-bottom: 1px solid #d7e2ec;
     }
 
     .profile-info h6 {
       margin: 0;
       font-size: 0.85rem;
       font-weight: 600;
-      color: var(--gym-black);
+      color: #0f1f2e;
     }
 
     .profile-info span {
       font-size: 0.65rem;
-      color: var(--gym-gray-dark);
+      color: #3b5b77;
     }
 
     .btn-outline-primary {
       border-radius: 8px;
-      border: 1px solid var(--gym-red);
-      color: var(--gym-red);
+      border: 1px solid var(--qcpd-blue-dark);
+      color: var(--qcpd-blue-dark);
       background: transparent;
       padding: 8px 16px;
       font-weight: 600;
@@ -420,8 +449,8 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
     }
 
     .btn-outline-primary:hover {
-      background: var(--gym-red);
-      color: var(--gym-white);
+      background: var(--qcpd-blue-dark);
+      color: var(--qcpd-white);
     }
 
     /* Sidebar Overlay */
@@ -442,7 +471,7 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
 
     /* Body Wrapper */
     .body-wrapper {
-      background: #f8f9fa;
+      background: #f0f4f8;
       flex: 1;
       padding: 24px;
     }
@@ -455,9 +484,9 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
 
     /* Footer */
     .footer {
-      background: var(--gym-white);
-      border-top: 1px solid #e5e7eb;
-      color: var(--gym-gray-dark);
+      background: var(--qcpd-white);
+      border-top: 1px solid #d7e2ec;
+      color: #5d7b93;
       font-size: 0.7rem;
       padding: 12px 24px;
       text-align: center;
@@ -473,15 +502,21 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
     <aside class="left-sidebar" id="sidebar">
       <div class="brand-logo d-flex align-items-center justify-content-between">
         <a href="<?=site_url();?>myadmindashboard" class="text-nowrap logo-img">
-          <span class="brand-text">MJESHTER <span>FITNESS</span></span>
+          <div class="d-flex align-items-center gap-2">
+            <div class="shield-icon">
+              <i class="ti ti-shield-check"></i>
+            </div>
+            <span class="brand-text">QCPD <span>RANGE</span></span>
+          </div>
         </a> 
         <a href="javascript:void(0)" class="sidebartoggler ms-auto text-decoration-none d-block d-xl-none" id="closeSidebar">
-          <i class="ti ti-x" style="color: var(--gym-gray); font-size: 1.2rem;"></i>
+          <i class="ti ti-x" style="color: var(--qcpd-text-muted); font-size: 1.2rem;"></i>
         </a>
       </div>
 
       <nav class="sidebar-nav">
         <ul id="sidebarnav" style="list-style: none; padding-left: 0;">
+          <!-- DASHBOARD -->
           <li class="sidebar-item <?= strpos($current_url, 'myadmindashboard') !== false ? 'active' : ''; ?>">
             <a class="sidebar-link" href="<?=site_url();?>myadmindashboard">
               <i class="ti ti-dashboard"></i>
@@ -489,40 +524,29 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
             </a>
           </li>
 
-          <!-- MEMBERSHIP -->
+          <!-- RANGE OPERATIONS -->
           <li class="nav-small-cap">
-            <span>MEMBERSHIP</span>
+            <span>RANGE OPERATIONS</span>
           </li>
 
-          <li class="sidebar-item <?= strpos($current_url, 'membersmanagement') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>membersmanagement?meaction=MAIN">
-              <i class="ti ti-users"></i>
-              <span>Members Management</span>
+          <li class="sidebar-item <?= strpos($current_url, 'lanemanagement') !== false ? 'active' : ''; ?>">
+            <a class="sidebar-link" href="<?=site_url();?>lanemanagement?meaction=MAIN">
+              <i class="ti ti-crosshair"></i>
+              <span>Range Management</span>
             </a>
           </li>
-          <li class="sidebar-item <?= strpos($current_url, 'attendance') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>attendance?meaction=MAIN">
+
+          <li class="sidebar-item <?= strpos($current_url, 'rangeschedule') !== false ? 'active' : ''; ?>">
+            <a class="sidebar-link" href="<?=site_url();?>rangeschedule?meaction=MAIN">
               <i class="ti ti-clock-check"></i>
-              <span>Today's Activity Log</span>
+              <span>Schedule</span>
             </a>
           </li>
 
-          <!-- POS & CASHIERING -->
-          <li class="nav-small-cap">
-            <span>POS & CASHIERING</span>
-          </li>
-
-          <li class="sidebar-item <?= strpos($current_url, 'pos?meaction=MAIN') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>pos?meaction=MAIN">
-              <i class="ti ti-user-plus"></i>
-              <span>POS</span>
-            </a>
-          </li>
-
-          <li class="sidebar-item <?= strpos($current_url, 'possales') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>possales?meaction=MAIN">
-              <i class="ti ti-receipt-2"></i>
-              <span>POS Transaction</span>
+          <li class="sidebar-item <?= strpos($current_url, 'shootertracking') !== false ? 'active' : ''; ?>">
+            <a class="sidebar-link" href="<?=site_url();?>shootertracking?meaction=MAIN">
+              <i class="ti ti-user-check"></i>
+              <span>Shooter Tracking</span>
             </a>
           </li>
 
@@ -531,74 +555,54 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
             <span>INVENTORY</span>
           </li>
 
-          <li class="sidebar-item <?= strpos($current_url, 'inventory') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>inventory?meaction=MAIN">
+          <li class="sidebar-item <?= strpos($current_url, 'firearmsinventory') !== false ? 'active' : ''; ?>">
+            <a class="sidebar-link" href="<?=site_url();?>firearmsinventory?meaction=MAIN">
               <i class="ti ti-package"></i>
-              <span>Stock-in/Movement</span>
+              <span>Firearms &amp; Ammo</span>
             </a>
           </li>
 
-          <!-- PRODUCTS -->
-          <li class="sidebar-item <?= strpos($current_url, 'products') !== false ? 'active' : ''; ?>">
-              <a class="sidebar-link" href="<?=site_url();?>products?meaction=MAIN">
-                  <i class="ti ti-box"></i>
-                  <span>Products</span>
-              </a>
+          <li class="sidebar-item <?= strpos($current_url, 'equipmentinventory') !== false ? 'active' : ''; ?>">
+            <a class="sidebar-link" href="<?=site_url();?>equipmentinventory?meaction=MAIN">
+              <i class="ti ti-box"></i>
+              <span>Equipment</span>
+            </a>
           </li>
 
-          <!-- ASSETS -->
+          <!-- PERSONNEL -->
           <li class="nav-small-cap">
-            <span>ASSETS</span>
+            <span>PERSONNEL</span>
           </li>
 
-          <li class="sidebar-item <?= strpos($current_url, 'gym-assets') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>gym-assets?meaction=MAIN">
-              <i class="ti ti-barbell"></i>
-              <span>Gym Assets</span>
+          <li class="sidebar-item <?= strpos($current_url, 'officersmanagement') !== false ? 'active' : ''; ?>">
+            <a class="sidebar-link" href="<?=site_url();?>officersmanagement?meaction=MAIN">
+              <i class="ti ti-users"></i>
+              <span>Officers</span>
             </a>
           </li>
 
-          <!-- ACCOUNTING -->
+          <li class="sidebar-item <?= strpos($current_url, 'certifications') !== false ? 'active' : ''; ?>">
+            <a class="sidebar-link" href="<?=site_url();?>certifications?meaction=MAIN">
+              <i class="ti ti-certificate"></i>
+              <span>Certifications</span>
+            </a>
+          </li>
+
+          <!-- REPORTS -->
           <li class="nav-small-cap">
-            <span>ACCOUNTING</span>
+            <span>REPORTS</span>
           </li>
 
-          <li class="sidebar-item <?= strpos($current_url, 'chartofaccounts') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>chartofaccounts?meaction=MAIN">
-              <i class="ti ti-chart-pie"></i>
-              <span>Chart of Accounts</span>
-            </a>
-          </li>
-
-          <li class="sidebar-item <?= strpos($current_url, 'cashreceipts') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>cashreceipts?meaction=MAIN">
-              <i class="ti ti-receipt"></i>
-              <span>Cash Receipts Journal</span>
-            </a>
-          </li>
-
-          <li class="sidebar-item <?= strpos($current_url, 'cash-disbursement-journal') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>cash-disbursement-journal?meaction=MAIN">
-              <i class="ti ti-cash-banknote"></i>
-              <span>Cash Disbursement Journal</span>
-            </a>
-          </li>
-
-          <li class="sidebar-item <?= strpos($current_url, 'general-journal') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>general-journal?meaction=MAIN">
-              <i class="ti ti-book"></i>
-              <span>General Journal</span>
-            </a>
-          </li>
-          
-          <!-- FINANCIAL REPORTS -->
-          <li class="nav-small-cap">
-            <span>FINANCIAL REPORTS</span>
-          </li>
-
-          <li class="sidebar-item <?= strpos($current_url, 'financial-reports') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>financial-reports?meaction=MAIN">
+          <li class="sidebar-item <?= strpos($current_url, 'rangereports') !== false ? 'active' : ''; ?>">
+            <a class="sidebar-link" href="<?=site_url();?>rangereports?meaction=MAIN">
               <i class="ti ti-file-report"></i>
+              <span>Range Reports</span>
+            </a>
+          </li>
+
+          <li class="sidebar-item <?= strpos($current_url, 'rangefinancials') !== false ? 'active' : ''; ?>">
+            <a class="sidebar-link" href="<?=site_url();?>rangefinancials?meaction=MAIN">
+              <i class="ti ti-receipt"></i>
               <span>Financial Reports</span>
             </a>
           </li>

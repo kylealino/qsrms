@@ -1,506 +1,580 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Admin Login - MJESHTER FITNESS GYM</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QCPD Shooting Range · Admin Login</title>
 
-<!-- Bootstrap Icons -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-<!-- Google Fonts -->
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <!-- Google Fonts: Inter + JetBrains Mono -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 
-<style>
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
 
-body {
-  font-family: 'Inter', sans-serif;
-  min-height: 100vh;
-  display: flex;
-  background: #0a0a0a;
-}
+    body {
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      background: #0b0d10;
+    }
 
-/* ============================================ */
-/* LEFT SIDE - BRAND SECTION (Premium) */
-/* ============================================ */
-.left {
-  flex: 1;
-  background: linear-gradient(135deg, #0a0a0a 0%, #111111 50%, #1a1a1a 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 3rem;
-  position: relative;
-  overflow: hidden;
-}
+    /* ============================================ */
+    /* LEFT SIDE — QCPD BRAND (clean, no heavy overlay) */
+    /* ============================================ */
+    .left {
+      flex: 1;
+      background: #0f1217; /* solid dark base, no busy patterns */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem;
+      position: relative;
+    }
 
-/* Animated Background Effect */
-.left::before {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle at 30% 50%, rgba(220, 38, 38, 0.08) 0%, transparent 50%);
-  animation: slowDrift 20s ease-in-out infinite;
-}
+    /* subtle radial glow — not intrusive */
+    .left::after {
+      content: '';
+      position: absolute;
+      top: -20%;
+      right: -10%;
+      width: 70%;
+      height: 70%;
+      background: radial-gradient(circle, rgba(0, 120, 220, 0.04) 0%, transparent 70%);
+      pointer-events: none;
+    }
 
-@keyframes slowDrift {
-  0%, 100% { transform: translate(0, 0); }
-  50% { transform: translate(-2%, -2%); }
-}
+    .left-content {
+      max-width: 520px;
+      position: relative;
+      z-index: 2;
+    }
 
-.left-content {
-  max-width: 480px;
-  position: relative;
-  z-index: 1;
-}
+    /* ---- brand header: "QCPD Shooting Range Management System" in one line ---- */
+    .brand-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
 
-/* Brand Logo Area */
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 32px;
-}
+    .shield-icon {
+      width: 52px;
+      height: 52px;
+      background: linear-gradient(145deg, #0f2840, #0a1a2a);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(0, 150, 255, 0.2);
+      box-shadow: 0 6px 16px -4px rgba(0,0,0,0.6);
+      flex-shrink: 0;
+    }
 
-.brand-box {
-  width: 56px;
-  height: 56px;
-  background: linear-gradient(135deg, #dc2626, #b91c1c);
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 10px 25px -5px rgba(220, 38, 38, 0.3);
-}
+    .shield-icon i {
+      font-size: 26px;
+      color: #4fc3ff;
+      filter: drop-shadow(0 0 6px rgba(0,150,255,0.2));
+    }
 
-.brand-box i {
-  font-size: 28px;
-  color: white;
-}
+    .brand-title {
+      font-size: 22px;
+      font-weight: 700;
+      color: #f0f4fa;
+      letter-spacing: -0.2px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
 
-.brand h1 {
-  font-size: 28px;
-  font-weight: 700;
-  color: white;
-  letter-spacing: -0.5px;
-}
+    .brand-title span {
+      color: #4fc3ff;
+      font-weight: 800;
+      background: linear-gradient(135deg, #4fc3ff, #0091ea);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
 
-.brand h1 span {
-  color: #dc2626;
-}
+    .brand-title .light {
+      font-weight: 400;
+      color: #a0b8cc;
+      -webkit-text-fill-color: #a0b8cc;
+      background: none;
+    }
 
-/* Description */
-.desc {
-  color: #9ca3af;
-  font-size: 15px;
-  line-height: 1.6;
-  margin-bottom: 48px;
-}
+    /* ---- description ---- */
+    .desc {
+      color: #a0b8cc;
+      font-size: 15px;
+      line-height: 1.6;
+      margin: 6px 0 32px 0;
+      padding-left: 18px;
+      border-left: 3px solid #1e4b6b;
+    }
 
-/* Stats Cards */
-.stats {
-  display: flex;
-  gap: 48px;
-  margin-bottom: 48px;
-}
+    /* ---- stats ---- */
+    .stats {
+      display: flex;
+      gap: 18px;
+      margin-bottom: 36px;
+      flex-wrap: wrap;
+    }
 
-.stat-item {
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 20px;
-  padding: 20px 24px;
-  text-align: center;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  transition: all 0.3s ease;
-  flex: 1;
-}
+    .stat-item {
+      background: rgba(255, 255, 255, 0.02);
+      border-radius: 16px;
+      padding: 16px 18px;
+      flex: 1;
+      min-width: 90px;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      transition: 0.2s;
+    }
 
-.stat-item:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(220, 38, 38, 0.3);
-  transform: translateY(-2px);
-}
+    .stat-item:hover {
+      background: rgba(0, 150, 255, 0.04);
+      border-color: rgba(0, 150, 255, 0.15);
+      transform: translateY(-2px);
+    }
 
-.stat-value {
-  font-size: 28px;
-  font-weight: 800;
-  color: white;
-  margin-bottom: 6px;
-}
+    .stat-value {
+      font-size: 26px;
+      font-weight: 800;
+      color: #eef4fa;
+      margin-bottom: 2px;
+      font-family: 'JetBrains Mono', monospace;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
 
-.stat-value i {
-  font-size: 20px;
-  color: #dc2626;
-  margin-right: 6px;
-}
+    .stat-value i {
+      font-size: 18px;
+      color: #4fc3ff;
+    }
 
-.stat-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: #6b7280;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-}
+    /* time range: two blocks */
+    .stat-value.time-range {
+      font-size: 22px;
+      font-weight: 700;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
 
-/* Features List */
-.features {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-top: 40px;
-  padding-top: 32px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
+    .stat-value.time-range .time-block {
+      background: rgba(79, 195, 255, 0.08);
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(79, 195, 255, 0.10);
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
 
-.feature-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #9ca3af;
-  font-size: 13px;
-}
+    .stat-value.time-range .sep {
+      color: #4fc3ff;
+      opacity: 0.4;
+      font-weight: 300;
+      font-size: 18px;
+    }
 
-.feature-item i {
-  font-size: 18px;
-  color: #dc2626;
-}
+    .stat-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: #7a93aa;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-top: 2px;
+    }
 
-/* ============================================ */
-/* RIGHT SIDE - LOGIN FORM (Premium) */
-/* ============================================ */
-.right {
-  width: 480px;
-  background: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: -5px 0 30px rgba(0, 0, 0, 0.1);
-}
+    /* ---- features ---- */
+    .features {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-top: 24px;
+      border-top: 1px solid rgba(255, 255, 255, 0.04);
+    }
 
-.login-wrap {
-  width: 100%;
-  max-width: 360px;
-  padding: 2rem;
-}
+    .feature-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #b0c8dd;
+      font-size: 13px;
+    }
 
-/* Logo Area */
-.logo-area {
-  text-align: center;
-  margin-bottom: 32px;
-}
+    .feature-item i {
+      font-size: 17px;
+      color: #4fc3ff;
+      width: 24px;
+      text-align: center;
+      flex-shrink: 0;
+    }
 
-.logo-icon {
-  width: 70px;
-  height: 70px;
-  background: linear-gradient(135deg, #dc2626, #b91c1c);
-  border-radius: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 16px;
-  box-shadow: 0 10px 25px -5px rgba(220, 38, 38, 0.3);
-}
+    .feature-item strong {
+      color: #d6e5f5;
+      font-weight: 600;
+    }
 
-.logo-icon i {
-  font-size: 32px;
-  color: white;
-}
+    /* ============================================ */
+    /* RIGHT SIDE — LOGIN (clean, light) */
+    /* ============================================ */
+    .right {
+      width: 480px;
+      background: #f5f9ff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: -8px 0 40px rgba(0, 0, 0, 0.25);
+    }
 
-.logo-area h2 {
-  font-size: 20px;
-  font-weight: 700;
-  color: #111;
-  letter-spacing: 1px;
-}
+    .login-wrap {
+      width: 100%;
+      max-width: 380px;
+      padding: 2.2rem 1.8rem;
+    }
 
-.logo-area p {
-  font-size: 12px;
-  color: #6b7280;
-  margin-top: 4px;
-}
+    .logo-area {
+      text-align: center;
+      margin-bottom: 24px;
+    }
 
-/* Header */
-.header {
-  text-align: center;
-  margin-bottom: 32px;
-}
+    .logo-icon {
+      width: 72px;
+      height: 72px;
+      background: linear-gradient(145deg, #0f2840, #0a1a2a);
+      border-radius: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 12px;
+      border: 1px solid rgba(0, 150, 255, 0.15);
+      box-shadow: 0 10px 20px -8px rgba(0, 40, 70, 0.3);
+    }
 
-.header h3 {
-  font-size: 24px;
-  font-weight: 700;
-  color: #111;
-  margin-bottom: 8px;
-}
+    .logo-icon i {
+      font-size: 34px;
+      color: #4fc3ff;
+      filter: drop-shadow(0 0 8px rgba(0,150,255,0.15));
+    }
 
-.header p {
-  font-size: 13px;
-  color: #6b7280;
-}
+    .logo-area h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #0f1f2e;
+      letter-spacing: 0.5px;
+    }
 
-/* Form Elements */
-.form-group {
-  margin-bottom: 20px;
-}
+    .logo-area .sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: #3b5b77;
+      background: rgba(0, 80, 150, 0.05);
+      padding: 3px 14px;
+      border-radius: 40px;
+      display: inline-block;
+      margin-top: 4px;
+      letter-spacing: 0.5px;
+    }
 
-.form-group label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #374151;
-  margin-bottom: 8px;
-  display: block;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
+    .header {
+      text-align: center;
+      margin-bottom: 26px;
+    }
 
-.input-wrapper {
-  position: relative;
-}
+    .header h3 {
+      font-size: 22px;
+      font-weight: 700;
+      color: #0b1f2e;
+      margin-bottom: 2px;
+    }
 
-.input-wrapper i {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #9ca3af;
-  font-size: 16px;
-  transition: color 0.2s ease;
-}
+    .header p {
+      font-size: 13px;
+      color: #4d6a82;
+    }
 
-.form-control {
-  width: 100%;
-  padding: 12px 12px 12px 42px;
-  border: 1.5px solid #e5e7eb;
-  border-radius: 12px;
-  font-size: 14px;
-  outline: none;
-  transition: all 0.2s ease;
-  background: white;
-}
+    /* form */
+    .form-group {
+      margin-bottom: 18px;
+    }
 
-.form-control:focus {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
-}
+    .form-group label {
+      font-size: 10px;
+      font-weight: 700;
+      color: #1d3a50;
+      margin-bottom: 6px;
+      display: block;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
 
-.form-control:focus + i {
-  color: #dc2626;
-}
+    .input-wrapper {
+      position: relative;
+    }
 
-/* Options Row */
-.options {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-  font-size: 13px;
-}
+    .input-wrapper i {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #5f7f99;
+      font-size: 16px;
+      transition: color 0.2s;
+    }
 
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  color: #4b5563;
-}
+    .form-control {
+      width: 100%;
+      padding: 12px 14px 12px 44px;
+      border: 1.5px solid #d7e2ec;
+      border-radius: 14px;
+      font-size: 14px;
+      background: white;
+      outline: none;
+      transition: all 0.2s;
+      font-weight: 500;
+      color: #0b1f2e;
+    }
 
-.checkbox-label input {
-  width: 16px;
-  height: 16px;
-  accent-color: #dc2626;
-  cursor: pointer;
-}
+    .form-control:focus {
+      border-color: #1a73a8;
+      box-shadow: 0 0 0 4px rgba(0, 100, 200, 0.06);
+    }
 
-.forgot-link {
-  color: #dc2626;
-  text-decoration: none;
-  font-weight: 500;
-  transition: color 0.2s;
-}
+    .form-control:focus ~ i,
+    .form-control:focus + .input-wrapper i {
+      color: #1a73a8;
+    }
 
-.forgot-link:hover {
-  color: #b91c1c;
-  text-decoration: underline;
-}
+    .options {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      font-size: 13px;
+    }
 
-/* Login Button */
-.btn-login {
-  width: 100%;
-  padding: 14px;
-  background: #111;
-  color: white;
-  border: none;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      color: #1d3a50;
+      font-weight: 500;
+    }
 
-.btn-login:hover {
-  background: #dc2626;
-  transform: translateY(-1px);
-  box-shadow: 0 5px 15px -3px rgba(220, 38, 38, 0.4);
-}
+    .checkbox-label input {
+      width: 16px;
+      height: 16px;
+      accent-color: #0a4b78;
+      cursor: pointer;
+    }
 
-.btn-login:active {
-  transform: translateY(0);
-}
+    .forgot-link {
+      color: #0a4b78;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 13px;
+      transition: 0.2s;
+      border-bottom: 1px dashed transparent;
+    }
 
-/* Footer */
-.footer {
-  text-align: center;
-  margin-top: 32px;
-  padding-top: 24px;
-  border-top: 1px solid #e5e7eb;
-  font-size: 11px;
-  color: #9ca3af;
-}
+    .forgot-link:hover {
+      color: #00315a;
+      border-bottom-color: #0a4b78;
+    }
 
-.footer p {
-  line-height: 1.5;
-}
+    .btn-login {
+      width: 100%;
+      padding: 14px;
+      background: #0b2a44;
+      color: white;
+      border: none;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      letter-spacing: 0.3px;
+      box-shadow: 0 4px 14px rgba(0, 40, 80, 0.15);
+    }
 
-/* ============================================ */
-/* RESPONSIVE DESIGN */
-/* ============================================ */
-@media (max-width: 1024px) {
-  .stats {
-    gap: 24px;
-  }
-  .stat-item {
-    padding: 16px;
-  }
-}
+    .btn-login:hover {
+      background: #0f3e62;
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px -6px rgba(0, 40, 80, 0.25);
+    }
 
-@media (max-width: 900px) {
-  .left {
-    display: none;
-  }
-  .right {
-    width: 100%;
-  }
-  .login-wrap {
-    max-width: 400px;
-  }
-}
+    .btn-login:active {
+      transform: translateY(0);
+    }
 
-@media (max-width: 480px) {
-  .right {
-    padding: 1rem;
-  }
-  .login-wrap {
-    padding: 1rem;
-  }
-  .header h3 {
-    font-size: 22px;
-  }
-}
-</style>
+    .btn-login i {
+      font-size: 18px;
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 30px;
+      padding-top: 18px;
+      border-top: 1px solid #d0deec;
+      font-size: 11px;
+      color: #5d7b93;
+    }
+
+    .footer p {
+      line-height: 1.5;
+    }
+
+    .footer .badge-version {
+      background: rgba(0, 60, 120, 0.04);
+      padding: 2px 12px;
+      border-radius: 30px;
+      font-weight: 600;
+      color: #1e4b6b;
+      display: inline-block;
+      margin-top: 4px;
+    }
+
+    /* ============================================ */
+    /* RESPONSIVE */
+    /* ============================================ */
+    @media (max-width: 1000px) {
+      .stats { gap: 12px; }
+      .stat-item { padding: 14px; }
+    }
+
+    @media (max-width: 860px) {
+      .left { display: none; }
+      .right { width: 100%; }
+      .login-wrap { max-width: 420px; }
+    }
+
+    @media (max-width: 480px) {
+      .right { padding: 1rem; }
+      .login-wrap { padding: 1rem; }
+      .header h3 { font-size: 20px; }
+      .brand-title { font-size: 18px; white-space: normal; }
+      .stat-value.time-range { font-size: 18px; }
+    }
+  </style>
 </head>
-
 <body>
 
-<!-- LEFT SIDE - Brand Section -->
+<!-- ========================================================= -->
+<!-- LEFT SIDE — QCPD BRAND (clean background) -->
+<!-- ========================================================= -->
 <div class="left">
   <div class="left-content">
-    <div class="brand">
-      <h1>MJESHTER <span>FITNESS GYM</span></h1>
+
+    <!-- brand: QCPD Shooting Range Management System (one line) -->
+    <div class="brand-header">
+      <div class="shield-icon">
+        <i class="bi bi-shield-fill-check"></i>
+      </div>
+      <div class="brand-title">
+        QCPD <span>Shooting Range</span> <span class="light">Management System</span>
+      </div>
     </div>
 
     <div class="desc">
-      Enterprise gym management system. Complete control over members, payments, classes, and operations — all in one platform.
+      <i class="bi bi-dot" style="color: #4fc3ff;"></i> Secure range management — lane scheduling, ammunition tracking, qualification records, and personnel access in one centralized platform.
     </div>
 
+    <!-- stats -->
     <div class="stats">
       <div class="stat-item">
-        <div class="stat-value">
-          <i class="bi bi-people-fill"></i> 1,200+
-        </div>
-        <div class="stat-label">ACTIVE MEMBERS</div>
+        <div class="stat-value"><i class="bi bi-layers-fill"></i> 12</div>
+        <div class="stat-label">Active Lanes</div>
       </div>
       <div class="stat-item">
-        <div class="stat-value">
-          <i class="bi bi-graph-up"></i> 98%
-        </div>
-        <div class="stat-label">RETENTION RATE</div>
+        <div class="stat-value"><i class="bi bi-person-badge"></i> 20+</div>
+        <div class="stat-label">Range Assistants</div>
       </div>
       <div class="stat-item">
-        <div class="stat-value">
-          <i class="bi bi-clock-fill"></i> 24/7
+        <div class="stat-value time-range">
+          <i class="bi bi-clock"></i>
+          <span class="time-block">08:00</span>
+          <span class="sep">—</span>
+          <span class="time-block">17:00</span>
         </div>
-        <div class="stat-label">SYSTEM ACCESS</div>
+        <div class="stat-label">Range Operations</div>
       </div>
     </div>
 
+    <!-- features -->
     <div class="features">
       <div class="feature-item">
         <i class="bi bi-check-circle-fill"></i>
-        <span>Real-time member tracking & check-ins</span>
+        <span><strong>Real-time lane status</strong> &amp; reservation system</span>
       </div>
       <div class="feature-item">
         <i class="bi bi-check-circle-fill"></i>
-        <span>Automated billing & payment processing</span>
+        <span><strong>Firearm &amp; ammunition inventory</strong> with logging</span>
       </div>
       <div class="feature-item">
         <i class="bi bi-check-circle-fill"></i>
-        <span>Class scheduling & trainer management</span>
+        <span><strong>Qualification tracking</strong> &amp; certification expiry</span>
       </div>
       <div class="feature-item">
         <i class="bi bi-check-circle-fill"></i>
-        <span>Comprehensive financial reporting</span>
+        <span><strong>Incident reporting</strong> &amp; maintenance scheduler</span>
       </div>
     </div>
   </div>
 </div>
 
-<!-- RIGHT SIDE - Login Form -->
+<!-- ========================================================= -->
+<!-- RIGHT SIDE — LOGIN FORM -->
+<!-- ========================================================= -->
 <div class="right">
   <div class="login-wrap">
+
     <div class="logo-area">
       <div class="logo-icon">
         <i class="bi bi-shield-lock-fill"></i>
       </div>
-      <h2>ADMIN PANEL</h2>
-      <p>Secure access for authorized personnel only</p>
+      <h2>RANGE COMMAND</h2>
+      <span class="sub"><i class="bi bi-key-fill" style="margin-right: 6px;"></i> authorized access only</span>
     </div>
 
     <div class="header">
-      <h3>Welcome Back</h3>
-      <p>Sign in to continue</p>
+      <h3>Welcome back, Officer</h3>
+      <p>Sign in to manage range operations</p>
     </div>
 
-    <form action="<?=site_url();?>mylogin-auth" method="post" novalidate>
+    <!-- FORM — action points to your CI controller -->
+    <form action="<?= site_url(); ?>mylogin-auth" method="post" novalidate>
       <div class="form-group">
-        <label>Username / Email</label>
+        <label><i class="bi bi-person-circle" style="margin-right: 6px;"></i> Username / Badge ID</label>
         <div class="input-wrapper">
           <i class="bi bi-person"></i>
-          <input type="text" id="MyUsername" name="MyUsername" class="form-control" placeholder="Enter your username" autocomplete="off">
+          <input type="text" id="MyUsername" name="MyUsername" class="form-control" placeholder="Enter your username or badge" autocomplete="off">
         </div>
       </div>
 
       <div class="form-group">
-        <label>Password</label>
+        <label><i class="bi bi-lock" style="margin-right: 6px;"></i> Password</label>
         <div class="input-wrapper">
-          <i class="bi bi-lock"></i>
-          <input type="password" id="MyPassword" name="MyPassword" class="form-control" placeholder="Enter your password">
+          <i class="bi bi-lock-fill"></i>
+          <input type="password" id="MyPassword" name="MyPassword" class="form-control" placeholder="Enter your secure password">
         </div>
       </div>
 
       <div class="options">
         <label class="checkbox-label">
-          <input type="checkbox" name="remember"> Remember me
+          <input type="checkbox" name="remember"> <span>Stay signed in</span>
         </label>
-        <a href="#" class="forgot-link">Forgot password?</a>
+        <a href="#" class="forgot-link">Reset credentials</a>
       </div>
 
       <button type="submit" class="btn-login">
@@ -508,49 +582,50 @@ body {
       </button>
 
       <div class="footer">
-        <p>MJESHTER FITNESS GYM<br>Enterprise Management System v2.0</p>
-        <p style="margin-top: 8px;">© 2026 All Rights Reserved</p>
+        <p><i class="bi bi-shield-check" style="color: #0a4b78;"></i> QCPD Shooting Range · Enterprise Management</p>
+        <span class="badge-version"><i class="bi bi-dash-circle"></i> v3.2 · secure</span>
+        <p style="margin-top: 8px;">© 2026 QCPD · all rights reserved</p>
       </div>
     </form>
+
   </div>
 </div>
 
-<!-- Toastr Notifications (for login errors) -->
+<!-- Toastr + jQuery (for flash feedback) -->
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
 
 <script>
-// Toastr Configuration
-toastr.options = {
-  closeButton: true,
-  progressBar: true,
-  positionClass: "toast-top-right",
-  timeOut: 4000,
-  showDuration: 300,
-  hideDuration: 1000
-};
+  toastr.options = {
+    closeButton: true,
+    progressBar: true,
+    positionClass: "toast-top-right",
+    timeOut: 4500,
+    showDuration: 300,
+    hideDuration: 1000
+  };
 
-// Login Form Handler
-$('form').on('submit', function(e) {
-  const username = $('#MyUsername').val().trim();
-  const password = $('#MyPassword').val();
-  
-  if (!username) {
-    e.preventDefault();
-    toastr.warning('Please enter your username', 'Missing Information');
-    $('#MyUsername').focus();
-  } else if (!password) {
-    e.preventDefault();
-    toastr.warning('Please enter your password', 'Missing Information');
-    $('#MyPassword').focus();
-  }
-});
+  // Client-side validation
+  $('form').on('submit', function(e) {
+    const username = $('#MyUsername').val().trim();
+    const password = $('#MyPassword').val();
 
-// PHP Flashdata for login errors (uncomment when integrated)
-<?php if(session()->getFlashdata('login_error')): ?>
-  toastr.error('<?= session()->getFlashdata('login_error') ?>', 'Login Failed');
-<?php endif; ?>
+    if (!username) {
+      e.preventDefault();
+      toastr.warning('Please enter your username or badge ID', 'Missing field');
+      $('#MyUsername').focus();
+    } else if (!password) {
+      e.preventDefault();
+      toastr.warning('Please enter your password', 'Missing field');
+      $('#MyPassword').focus();
+    }
+  });
+
+  // Flashdata error (from CI) — uncomment when backend ready
+  <?php if(session()->getFlashdata('login_error')): ?>
+    toastr.error('<?= session()->getFlashdata('login_error') ?>', 'Authentication failed');
+  <?php endif; ?>
 </script>
 
 </body>

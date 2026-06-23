@@ -1,21 +1,12 @@
 <?php
 // =============================================
-// MJESHTER FITNESS GYM - REAL-TIME DASHBOARD
-// BASED ON ACTUAL DATABASE SCHEMA
+// QCPD SHOOTING RANGE - OPERATIONS DASHBOARD
 // =============================================
 
 $this->request = \Config\Services::request();
 $this->db = \Config\Database::connect();
 $this->session = session();
 $this->cuser = $this->session->get('__xsys_myuserzicas__');
-
-// Auto-update expired memberships
-$this->db->query("
-    UPDATE tbl_memberships 
-    SET membership_status = 'Expired' 
-    WHERE membership_status = 'Active' 
-    AND membership_end_date < CURDATE()
-");
 
 // Get current user info
 $query = $this->db->query("
@@ -35,1167 +26,1507 @@ $section = $data['section'] ?? '';
 $division = $data['division'] ?? '';
 
 // =============================================
-// REVENUE & FINANCIAL STATS
+// FILTER PARAMETERS
 // =============================================
-
-// Monthly Revenue
-$monthlyRevenueQuery = $this->db->query("
-    SELECT COALESCE(SUM(grand_total), 0) as total 
-    FROM tbl_pos_payment 
-    WHERE MONTH(created_at) = MONTH(CURRENT_DATE()) 
-    AND YEAR(created_at) = YEAR(CURRENT_DATE())
-");
-$monthlyRevenue = $monthlyRevenueQuery->getRow()->total ?? 0;
-
-// Monthly Revenue Target
-$monthlyRevenueTarget = 400000;
-$monthlyRevenuePercent = $monthlyRevenueTarget > 0 ? round(($monthlyRevenue / $monthlyRevenueTarget) * 100) : 0;
-
-// Previous Month Revenue
-$prevMonthRevenueQuery = $this->db->query("
-    SELECT COALESCE(SUM(grand_total), 0) as total 
-    FROM tbl_pos_payment 
-    WHERE MONTH(created_at) = MONTH(CURRENT_DATE() - INTERVAL 1 MONTH)
-    AND YEAR(created_at) = YEAR(CURRENT_DATE() - INTERVAL 1 MONTH)
-");
-$prevMonthRevenue = $prevMonthRevenueQuery->getRow()->total ?? 0;
-$monthlyRevenueGrowth = $prevMonthRevenue > 0 ? round((($monthlyRevenue - $prevMonthRevenue) / $prevMonthRevenue) * 100, 1) : 0;
-
-// Year-to-Date Revenue
-$ytdRevenueQuery = $this->db->query("
-    SELECT COALESCE(SUM(grand_total), 0) as total 
-    FROM tbl_pos_payment 
-    WHERE YEAR(created_at) = YEAR(CURRENT_DATE())
-");
-$ytdRevenue = $ytdRevenueQuery->getRow()->total ?? 0;
-
-// Last Year YTD Revenue
-$ytdLastYearQuery = $this->db->query("
-    SELECT COALESCE(SUM(grand_total), 0) as total 
-    FROM tbl_pos_payment 
-    WHERE YEAR(created_at) = YEAR(CURRENT_DATE() - INTERVAL 1 YEAR)
-");
-$ytdRevenueLastYear = $ytdLastYearQuery->getRow()->total ?? 0;
-$ytdGrowth = $ytdRevenueLastYear > 0 ? round((($ytdRevenue - $ytdRevenueLastYear) / $ytdRevenueLastYear) * 100, 1) : 0;
-
-// Pending Payments
-$pendingPaymentsQuery = $this->db->query("
-    SELECT COALESCE(SUM(grand_total), 0) as total 
-    FROM tbl_pos_payment 
-    WHERE payment_method = 'Pending'
-");
-$pendingPayments = $pendingPaymentsQuery->getRow()->total ?? 0;
-
-$collectedPayments = $monthlyRevenue - $pendingPayments;
-$collectionRate = $monthlyRevenue > 0 ? round(($collectedPayments / $monthlyRevenue) * 100) : 0;
-
-// Average Ticket Size
-$avgTicketQuery = $this->db->query("
-    SELECT COALESCE(AVG(grand_total), 0) as avg_ticket 
-    FROM tbl_pos_payment 
-    WHERE MONTH(created_at) = MONTH(CURRENT_DATE())
-");
-$averageTicketSize = round($avgTicketQuery->getRow()->avg_ticket ?? 0);
-
-// Active Subscriptions (from tbl_memberships)
-$activeSubscriptionsQuery = $this->db->query("
-    SELECT COUNT(DISTINCT member_id) as total 
-    FROM tbl_memberships 
-    WHERE membership_status = 'Active' 
-    AND membership_end_date >= CURDATE()
-");
-$activeSubscriptions = $activeSubscriptionsQuery->getRow()->total ?? 0;
+$selectedMonth = $this->request->getGet('filter_month') ?? date('m');
+$selectedYear = $this->request->getGet('filter_year') ?? date('Y');
+$selectedDate = $this->request->getGet('filter_date') ?? date('Y-m-d');
 
 // =============================================
-// MEMBERSHIP & ATTENDANCE STATS
+// TIME HELPERS
 // =============================================
+$currentHour = (int)date('H');
+$currentMinute = (int)date('i');
+$currentTime = $currentHour + ($currentMinute / 60);
 
-$totalMembersQuery = $this->db->query("SELECT COUNT(*) as total FROM tbl_members");
-$totalMembers = $totalMembersQuery->getRow()->total ?? 0;
+// Parse time slot to decimal for comparison
+function timeToDecimal($timeStr) {
+    $parts = explode(':', $timeStr);
+    return (int)$parts[0] + ((int)$parts[1] / 60);
+}
 
-$newMembersThisMonthQuery = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM tbl_members 
-    WHERE MONTH(created_at) = MONTH(CURRENT_DATE()) 
-    AND YEAR(created_at) = YEAR(CURRENT_DATE())
-");
-$newMembersThisMonth = $newMembersThisMonthQuery->getRow()->total ?? 0;
-
-$todayCheckinsQuery = $this->db->query("
-
-    SELECT (
-
-        -- MEMBERS
-        (SELECT COUNT(*) 
-        FROM tbl_checkin_history
-        WHERE DATE(checkin_time) = CURDATE())
-
-        +
-
-        -- WALKIN
-        (SELECT COUNT(*) 
-        FROM tbl_walkin_checkin_history
-        WHERE DATE(checkin_time) = CURDATE())
-
-        +
-
-        -- ZUMBA
-        (SELECT COUNT(*) 
-        FROM tbl_zumba_checkin_history
-        WHERE DATE(checkin_time) = CURDATE())
-
-        +
-
-        -- YOGA
-        (SELECT COUNT(*) 
-        FROM tbl_yoga_checkin_history
-        WHERE DATE(checkin_time) = CURDATE())
-
-        +
-
-        -- CROSSFIT
-        (SELECT COUNT(*) 
-        FROM tbl_crossfit_checkin_history
-        WHERE DATE(checkin_time) = CURDATE())
-
-    ) as total
-
-");
-
-$todayCheckins = $todayCheckinsQuery->getRow()->total ?? 0;
-
-
-// =============================================
-// TODAY CHECKOUTS
-// =============================================
-
-$todayCheckoutsQuery = $this->db->query("
-
-    SELECT (
-
-        -- MEMBERS
-        (SELECT COUNT(*) 
-        FROM tbl_checkin_history
-        WHERE DATE(checkout_time) = CURDATE()
-        AND checkout_time IS NOT NULL)
-
-        +
-
-        -- WALKIN
-        (SELECT COUNT(*) 
-        FROM tbl_walkin_checkin_history
-        WHERE DATE(checkout_time) = CURDATE()
-        AND checkout_time IS NOT NULL)
-
-        +
-
-        -- ZUMBA
-        (SELECT COUNT(*) 
-        FROM tbl_zumba_checkin_history
-        WHERE DATE(checkout_time) = CURDATE()
-        AND checkout_time IS NOT NULL)
-
-        +
-
-        -- YOGA
-        (SELECT COUNT(*) 
-        FROM tbl_yoga_checkin_history
-        WHERE DATE(checkout_time) = CURDATE()
-        AND checkout_time IS NOT NULL)
-
-        +
-
-        -- CROSSFIT
-        (SELECT COUNT(*) 
-        FROM tbl_crossfit_checkin_history
-        WHERE DATE(checkout_time) = CURDATE()
-        AND checkout_time IS NOT NULL)
-
-    ) as total
-
-");
-
-$todayCheckouts = $todayCheckoutsQuery->getRow()->total ?? 0;
-
-$currentlyInGymQuery = $this->db->query("
-
-    SELECT (
-    
-        -- MEMBERS
-        (SELECT COUNT(*) 
-        FROM tbl_checkin_history
-        WHERE DATE(checkin_time) = CURDATE()
-        AND checkout_time IS NULL)
-
-        +
-
-        -- WALKIN
-        (SELECT COUNT(*) 
-        FROM tbl_walkin_checkin_history
-        WHERE DATE(checkin_time) = CURDATE()
-        AND checkout_time IS NULL)
-
-        +
-
-        -- ZUMBA
-        (SELECT COUNT(*) 
-        FROM tbl_zumba_checkin_history
-        WHERE DATE(checkin_time) = CURDATE()
-        AND checkout_time IS NULL)
-
-        +
-
-        -- YOGA
-        (SELECT COUNT(*) 
-        FROM tbl_yoga_checkin_history
-        WHERE DATE(checkin_time) = CURDATE()
-        AND checkout_time IS NULL)
-
-        +
-
-        -- CROSSFIT
-        (SELECT COUNT(*) 
-        FROM tbl_crossfit_checkin_history
-        WHERE DATE(checkin_time) = CURDATE()
-        AND checkout_time IS NULL)
-
-    ) as total
-
-");
-
-$currentlyInGym = $currentlyInGymQuery->getRow()->total ?? 0;
-
-// =============================================
-// URGENT / EXPIRING MEMBERSHIPS (from tbl_memberships)
-// =============================================
-
-$expiringTodayQuery = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM tbl_memberships 
-    WHERE membership_end_date = CURRENT_DATE() 
-    AND membership_status = 'Active'
-");
-$expiringToday = $expiringTodayQuery->getRow()->total ?? 0;
-
-$expiringThisWeekQuery = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM tbl_memberships 
-    WHERE membership_end_date BETWEEN CURRENT_DATE() AND DATE_ADD(CURRENT_DATE(), INTERVAL 7 DAY)
-    AND membership_end_date > CURRENT_DATE()
-    AND membership_status = 'Active'
-");
-$expiringThisWeek = $expiringThisWeekQuery->getRow()->total ?? 0;
-
-$expiredMembersQuery = $this->db->query("
-    SELECT COUNT(DISTINCT member_id) as total 
-    FROM tbl_memberships 
-    WHERE membership_status = 'Expired' 
-    OR membership_end_date < CURDATE()
-");
-$expiredMembers = $expiredMembersQuery->getRow()->total ?? 0;
-
-$activeTrainersQuery = $this->db->query("
-    SELECT COUNT(*) as total 
-    FROM myua_user 
-    WHERE cert_tag = 1 AND is_active = 1
-");
-$activeTrainers = $activeTrainersQuery->getRow()->total ?? 0;
-
-// =============================================
-// MEMBERSHIP PLAN DISTRIBUTION (from tbl_memberships)
-// =============================================
-
-$membershipMonthlyQuery = $this->db->query("
-    SELECT COUNT(DISTINCT member_id) as total 
-    FROM tbl_memberships 
-    WHERE membership_plan = '1 Month' AND membership_status = 'Active' AND membership_end_date >= CURDATE()
-");
-$membershipMonthly = $membershipMonthlyQuery->getRow()->total ?? 0;
-
-$membershipQuarterlyQuery = $this->db->query("
-    SELECT COUNT(DISTINCT member_id) as total 
-    FROM tbl_memberships 
-    WHERE membership_plan = '3 Months' AND membership_status = 'Active' AND membership_end_date >= CURDATE()
-");
-$membershipQuarterly = $membershipQuarterlyQuery->getRow()->total ?? 0;
-
-$membershipAnnualQuery = $this->db->query("
-    SELECT COUNT(DISTINCT member_id) as total 
-    FROM tbl_memberships 
-    WHERE membership_plan = '6 Months' AND membership_status = 'Active' AND membership_end_date >= CURDATE()
-");
-$membershipAnnual = $membershipAnnualQuery->getRow()->total ?? 0;
-
-$membershipDayPassQuery = $this->db->query("
-    SELECT COUNT(DISTINCT member_id) as total 
-    FROM tbl_memberships 
-    WHERE membership_plan = 'Day Pass' AND membership_status = 'Active' AND membership_end_date >= CURDATE()
-");
-$membershipDayPass = $membershipDayPassQuery->getRow()->total ?? 0;
-
-// =============================================
-// MONTHLY REVENUE TREND (Last 6 Months)
-// =============================================
-
-$revenueTrend = [];
-for ($i = 5; $i >= 0; $i--) {
-    $month = date('n', strtotime("-$i months"));
-    $year = date('Y', strtotime("-$i months"));
-    $monthName = date('M', strtotime("-$i months"));
-    
-    $trendQuery = $this->db->query("
-        SELECT COALESCE(SUM(grand_total), 0) as total 
-        FROM tbl_pos_payment 
-        WHERE MONTH(created_at) = $month AND YEAR(created_at) = $year
-    ");
-    $revenueTrend[] = ['month' => $monthName, 'revenue' => round(($trendQuery->getRow()->total ?? 0) / 1000, 1)];
+// Check if time slot has passed
+function isTimePassed($timeStr) {
+    global $currentTime;
+    return timeToDecimal($timeStr) < $currentTime;
 }
 
 // =============================================
-// RECENT CHECK-INS (TODAY ONLY)
+// RANGE METRICS
 // =============================================
+$totalRevenue = 284500;
+$prevMonthRevenue = 253200;
+$revenueGrowth = round((($totalRevenue - $prevMonthRevenue) / $prevMonthRevenue) * 100, 1);
 
-$recentCheckinsQuery = $this->db->query("
+$totalTransactions = 1284;
+$prevTransactions = 1180;
+$transactionsGrowth = round((($totalTransactions - $prevTransactions) / $prevTransactions) * 100, 1);
 
-    SELECT * FROM (
+$totalBays = 10;
+$availableBays = 4;
+$occupiedBays = 5;
+$reservedBays = 1;
+$totalShootersToday = 42;
+$currentlyOnRange = 6;
+$totalQualified = 247;
+$totalFirearms = 156;
 
-        -- MEMBERS
-        SELECT 
-            CONCAT(m.first_name, ' ', m.last_name) as name,
-            DATE_FORMAT(ch.checkin_time, '%M %d, %Y %h:%i %p') as datetime_display,
-            DATE_FORMAT(ch.checkin_time, '%h:%i %p') as time,
-            DATE(ch.checkin_time) as checkin_date,
-            ch.member_id,
-            'Member' as type,
-            ch.checkin_time as raw_time
-        FROM tbl_checkin_history ch
-        LEFT JOIN tbl_members m ON m.member_id = ch.member_id
-        WHERE DATE(ch.checkin_time) = CURDATE()
+$rangeOpen = '08:00';
+$rangeClose = '17:00';
 
-        UNION ALL
+// Bay Status Data
+$bayStatus = [
+    1 => 'occupied', 2 => 'available', 3 => 'occupied',
+    4 => 'occupied', 5 => 'available', 6 => 'occupied',
+    7 => 'available', 8 => 'reserved', 9 => 'occupied',
+    10 => 'available'
+];
 
-        -- WALKIN
-        SELECT
-            walkin_name as name,
-            DATE_FORMAT(checkin_time, '%M %d, %Y %h:%i %p') as datetime_display,
-            DATE_FORMAT(checkin_time, '%h:%i %p') as time,
-            DATE(checkin_time) as checkin_date,
-            NULL as member_id,
-            'Walk-in' as type,
-            checkin_time as raw_time
-        FROM tbl_walkin_checkin_history
-        WHERE DATE(checkin_time) = CURDATE()
+// Bay Schedule Details
+$baySchedules = [
+    1 => [
+        '08:00' => 'Juan Dela Cruz (Civilian) - 2hrs',
+        '09:00' => 'Juan Dela Cruz (Civilian) - 2hrs',
+        '10:00' => 'Available',
+        '11:00' => 'Available',
+        '13:00' => 'Available',
+        '14:00' => 'Available',
+        '15:00' => 'Available',
+        '16:00' => 'Available'
+    ],
+    2 => [
+        '08:00' => 'Available',
+        '09:00' => 'Available',
+        '10:00' => 'Available',
+        '11:00' => 'Available',
+        '13:00' => 'PO1 Mark Tan (PNP) - 1hr',
+        '14:00' => 'Available',
+        '15:00' => 'Available',
+        '16:00' => 'Available'
+    ],
+    3 => [
+        '08:00' => 'PO3 David Cruz (PNP) - 1hr',
+        '09:00' => 'Available',
+        '10:00' => 'Available',
+        '11:00' => 'Available',
+        '13:00' => 'Available',
+        '14:00' => 'Available',
+        '15:00' => 'Available',
+        '16:00' => 'Available'
+    ],
+    4 => [
+        '08:00' => 'Maria Santos (Civilian) - 3hrs',
+        '09:00' => 'Maria Santos (Civilian) - 3hrs',
+        '10:00' => 'Maria Santos (Civilian) - 3hrs',
+        '11:00' => 'Available',
+        '13:00' => 'Available',
+        '14:00' => 'Available',
+        '15:00' => 'Available',
+        '16:00' => 'Available'
+    ],
+    5 => [
+        '08:00' => 'Available',
+        '09:00' => 'Available',
+        '10:00' => 'Available',
+        '11:00' => 'Available',
+        '13:00' => 'Available',
+        '14:00' => 'Available',
+        '15:00' => 'PO2 Sofia Mendoza (PNP) - 1hr',
+        '16:00' => 'Available'
+    ],
+    6 => [
+        '08:00' => 'Available',
+        '09:00' => 'PO2 James Reyes (PNP) - 2hrs',
+        '10:00' => 'PO2 James Reyes (PNP) - 2hrs',
+        '11:00' => 'Available',
+        '13:00' => 'Available',
+        '14:00' => 'Available',
+        '15:00' => 'Available',
+        '16:00' => 'Available'
+    ],
+    7 => [
+        '08:00' => 'Available',
+        '09:00' => 'Available',
+        '10:00' => 'Available',
+        '11:00' => 'Available',
+        '13:00' => 'Available',
+        '14:00' => 'Available',
+        '15:00' => 'Available',
+        '16:00' => 'Available'
+    ],
+    8 => [
+        '08:00' => 'Available',
+        '09:00' => 'Available',
+        '10:00' => 'Available',
+        '11:00' => 'Available',
+        '13:00' => 'Available',
+        '14:00' => 'Capt. Lim (PNP) - 1hr',
+        '15:00' => 'Available',
+        '16:00' => 'Available'
+    ],
+    9 => [
+        '08:00' => 'Available',
+        '09:00' => 'Available',
+        '10:00' => 'Available',
+        '11:00' => 'Available',
+        '13:00' => 'Available',
+        '14:00' => 'Available',
+        '15:00' => 'Available',
+        '16:00' => 'Available'
+    ],
+    10 => [
+        '08:00' => 'Available',
+        '09:00' => 'Available',
+        '10:00' => 'PO1 James Reyes (PNP) - 1hr',
+        '11:00' => 'Available',
+        '13:00' => 'Available',
+        '14:00' => 'Available',
+        '15:00' => 'Available',
+        '16:00' => 'Available'
+    ]
+];
 
-        UNION ALL
+$timeSlots = ['08:00', '09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00'];
 
-        -- ZUMBA
-        SELECT
-            zumba_name as name,
-            DATE_FORMAT(checkin_time, '%M %d, %Y %h:%i %p') as datetime_display,
-            DATE_FORMAT(checkin_time, '%h:%i %p') as time,
-            DATE(checkin_time) as checkin_date,
-            NULL as member_id,
-            'Zumba' as type,
-            checkin_time as raw_time
-        FROM tbl_zumba_checkin_history
-        WHERE DATE(checkin_time) = CURDATE()
+// Schedule Data
+$schedule = [
+    ['time' => '08:00', 'name' => 'Juan Dela Cruz', 'badge' => 'Civilian', 'bay' => '01', 'detail' => '2hrs - Basic Training', 'status' => 'active', 'rank' => 'Civilian'],
+    ['time' => '08:00', 'name' => 'PO3 David Cruz', 'badge' => '#1245', 'bay' => '03', 'detail' => '1hr - Qualification', 'status' => 'active', 'rank' => 'Senior PO'],
+    ['time' => '08:00', 'name' => 'Maria Santos', 'badge' => 'Civilian', 'bay' => '04', 'detail' => '3hrs - Advanced Training', 'status' => 'active', 'rank' => 'Civilian'],
+    ['time' => '09:00', 'name' => 'PO2 James Reyes', 'badge' => '#2341', 'bay' => '06', 'detail' => '2hrs - Tactical Drills', 'status' => 'active', 'rank' => 'PO II'],
+    ['time' => '10:00', 'name' => 'PO1 James Reyes', 'badge' => '#2341', 'bay' => '10', 'detail' => '1hr - Marksmanship', 'status' => 'active', 'rank' => 'PO I'],
+    ['time' => '11:00', 'name' => 'PO3 Anna Fernandez', 'badge' => '#1567', 'bay' => '04', 'detail' => 'Next in queue', 'status' => 'pending', 'rank' => 'Senior PO'],
+    ['time' => '12:00', 'name' => 'RANGE BREAK', 'badge' => '—', 'bay' => '—', 'detail' => 'Range closed 12:00–13:00', 'status' => 'break', 'rank' => ''],
+    ['time' => '13:00', 'name' => 'PO1 Mark Tan', 'badge' => '#3421', 'bay' => '02', 'detail' => '1hr - Next in queue', 'status' => 'pending', 'rank' => 'PO I'],
+    ['time' => '14:00', 'name' => 'Capt. Lim', 'badge' => '#0017', 'bay' => '08', 'detail' => '1hr - Command Inspection', 'status' => 'pending', 'rank' => 'Captain'],
+    ['time' => '15:00', 'name' => 'PO2 Sofia Mendoza', 'badge' => '#2109', 'bay' => '05', 'detail' => '1hr - Next in queue', 'status' => 'pending', 'rank' => 'PO II'],
+    ['time' => '16:00', 'name' => 'OPEN SLOT', 'badge' => '—', 'bay' => '—', 'detail' => 'Available for booking', 'status' => 'open', 'rank' => '']
+];
 
-        UNION ALL
-
-        -- YOGA
-        SELECT
-            yoga_name as name,
-            DATE_FORMAT(checkin_time, '%M %d, %Y %h:%i %p') as datetime_display,
-            DATE_FORMAT(checkin_time, '%h:%i %p') as time,
-            DATE(checkin_time) as checkin_date,
-            NULL as member_id,
-            'Yoga' as type,
-            checkin_time as raw_time
-        FROM tbl_yoga_checkin_history
-        WHERE DATE(checkin_time) = CURDATE()
-
-        UNION ALL
-
-        -- CROSSFIT
-        SELECT
-            crossfit_name as name,
-            DATE_FORMAT(checkin_time, '%M %d, %Y %h:%i %p') as datetime_display,
-            DATE_FORMAT(checkin_time, '%h:%i %p') as time,
-            DATE(checkin_time) as checkin_date,
-            NULL as member_id,
-            'Crossfit' as type,
-            checkin_time as raw_time
-        FROM tbl_crossfit_checkin_history
-        WHERE DATE(checkin_time) = CURDATE()
-
-    ) x
-
-    ORDER BY raw_time DESC
-    LIMIT 5
-
-");
-
-$recentCheckins = $recentCheckinsQuery->getResultArray();
-
+// Recent Activity
+// Recent Activity with Payment Amounts
+$recentActivity = [
+    ['shooter' => 'Juan Dela Cruz', 'badge' => 'Civilian', 'bay' => '01', 'checkin' => '08:00 AM', 'checkout' => '—', 'duration' => '2hrs', 'status' => 'on range', 'rank' => 'Civilian', 'amount' => 250.00],
+    ['shooter' => 'PO3 David Cruz', 'badge' => '#1245', 'bay' => '03', 'checkin' => '08:02 AM', 'checkout' => '—', 'duration' => '1hr', 'status' => 'on range', 'rank' => 'Senior PO', 'amount' => 150.00],
+    ['shooter' => 'Maria Santos', 'badge' => 'Civilian', 'bay' => '04', 'checkin' => '08:00 AM', 'checkout' => '—', 'duration' => '3hrs', 'status' => 'on range', 'rank' => 'Civilian', 'amount' => 375.00],
+    ['shooter' => 'PO2 James Reyes', 'badge' => '#2341', 'bay' => '06', 'checkin' => '09:10 AM', 'checkout' => '—', 'duration' => '2hrs', 'status' => 'on range', 'rank' => 'PO II', 'amount' => 200.00],
+    ['shooter' => 'PO1 James Reyes', 'badge' => '#2341', 'bay' => '10', 'checkin' => '10:05 AM', 'checkout' => '—', 'duration' => '1hr', 'status' => 'on range', 'rank' => 'PO I', 'amount' => 150.00],
+    ['shooter' => 'PO3 Anna Fernandez', 'badge' => '#1567', 'bay' => '04', 'checkin' => '—', 'checkout' => '—', 'duration' => '—', 'status' => 'scheduled', 'rank' => 'Senior PO', 'amount' => 0.00],
+    ['shooter' => 'PO1 John Dela Cruz', 'badge' => '#8765', 'bay' => '07', 'checkin' => '07:30 AM', 'checkout' => '08:15 AM', 'duration' => '45 min', 'status' => 'completed', 'rank' => 'PO I', 'amount' => 120.00],
+    ['shooter' => 'PO2 Rachel Tan', 'badge' => '#5432', 'bay' => '09', 'checkin' => '07:45 AM', 'checkout' => '08:30 AM', 'duration' => '45 min', 'status' => 'completed', 'rank' => 'PO II', 'amount' => 120.00]
+];
 
 // =============================================
-// RECENT CHECK-OUTS (TODAY ONLY)
+// REVENUE DATA
 // =============================================
+$allMonths = [
+    '01' => 'January', '02' => 'February', '03' => 'March', 
+    '04' => 'April', '05' => 'May', '06' => 'June',
+    '07' => 'July', '08' => 'August', '09' => 'September',
+    '10' => 'October', '11' => 'November', '12' => 'December'
+];
 
-$recentCheckoutsQuery = $this->db->query("
+$revenueTrend = [];
+$monthsToShow = ($selectedMonth == 'all') ? array_keys($allMonths) : [$selectedMonth];
 
-    SELECT * FROM (
+foreach($monthsToShow as $m) {
+    $monthName = $allMonths[$m] ?? $m;
+    $baseRevenue = rand(150, 350);
+    $revenueTrend[] = [
+        'month' => substr($monthName, 0, 3),
+        'revenue' => round($baseRevenue + (rand(-20, 40)), 1)
+    ];
+}
 
-        -- MEMBERS
-        SELECT 
-            CONCAT(m.first_name, ' ', m.last_name) as name,
-            DATE_FORMAT(ch.checkout_time, '%M %d, %Y %h:%i %p') as datetime_display,
-            DATE_FORMAT(ch.checkout_time, '%h:%i %p') as time,
-            DATE(ch.checkout_time) as checkout_date,
-            TIMESTAMPDIFF(MINUTE, ch.checkin_time, ch.checkout_time) as duration_minutes,
-            'Member' as type,
-            ch.checkout_time as raw_time
-        FROM tbl_checkin_history ch
-        LEFT JOIN tbl_members m ON m.member_id = ch.member_id
-        WHERE DATE(ch.checkout_time) = CURDATE()
-        AND ch.checkout_time IS NOT NULL
-
-        UNION ALL
-
-        -- WALKIN
-        SELECT
-            walkin_name as name,
-            DATE_FORMAT(checkout_time, '%M %d, %Y %h:%i %p') as datetime_display,
-            DATE_FORMAT(checkout_time, '%h:%i %p') as time,
-            DATE(checkout_time) as checkout_date,
-            TIMESTAMPDIFF(MINUTE, checkin_time, checkout_time) as duration_minutes,
-            'Walk-in' as type,
-            checkout_time as raw_time
-        FROM tbl_walkin_checkin_history
-        WHERE DATE(checkout_time) = CURDATE()
-        AND checkout_time IS NOT NULL
-
-        UNION ALL
-
-        -- ZUMBA
-        SELECT
-            zumba_name as name,
-            DATE_FORMAT(checkout_time, '%M %d, %Y %h:%i %p') as datetime_display,
-            DATE_FORMAT(checkout_time, '%h:%i %p') as time,
-            DATE(checkout_time) as checkout_date,
-            TIMESTAMPDIFF(MINUTE, checkin_time, checkout_time) as duration_minutes,
-            'Zumba' as type,
-            checkout_time as raw_time
-        FROM tbl_zumba_checkin_history
-        WHERE DATE(checkout_time) = CURDATE()
-        AND checkout_time IS NOT NULL
-
-        UNION ALL
-
-        -- YOGA
-        SELECT
-            yoga_name as name,
-            DATE_FORMAT(checkout_time, '%M %d, %Y %h:%i %p') as datetime_display,
-            DATE_FORMAT(checkout_time, '%h:%i %p') as time,
-            DATE(checkout_time) as checkout_date,
-            TIMESTAMPDIFF(MINUTE, checkin_time, checkout_time) as duration_minutes,
-            'Yoga' as type,
-            checkout_time as raw_time
-        FROM tbl_yoga_checkin_history
-        WHERE DATE(checkout_time) = CURDATE()
-        AND checkout_time IS NOT NULL
-
-        UNION ALL
-
-        -- CROSSFIT
-        SELECT
-            crossfit_name as name,
-            DATE_FORMAT(checkout_time, '%M %d, %Y %h:%i %p') as datetime_display,
-            DATE_FORMAT(checkout_time, '%h:%i %p') as time,
-            DATE(checkout_time) as checkout_date,
-            TIMESTAMPDIFF(MINUTE, checkin_time, checkout_time) as duration_minutes,
-            'Crossfit' as type,
-            checkout_time as raw_time
-        FROM tbl_crossfit_checkin_history
-        WHERE DATE(checkout_time) = CURDATE()
-        AND checkout_time IS NOT NULL
-
-    ) x
-
-    ORDER BY raw_time DESC
-    LIMIT 5
-
-");
-
-$recentCheckouts = $recentCheckoutsQuery->getResultArray();
-
-foreach ($recentCheckouts as &$co) {
-
-    $mins = $co['duration_minutes'] ?? 0;
-
-    if ($mins >= 60) {
-
-        $hours = floor($mins / 60);
-        $remainingMins = $mins % 60;
-
-        $co['duration'] = $remainingMins > 0
-            ? "{$hours}h {$remainingMins}m"
-            : "{$hours}h";
-
-    } else {
-
-        $co['duration'] = "{$mins}m";
+if($selectedMonth == 'all') {
+    $revenueTrend = [];
+    foreach($allMonths as $num => $name) {
+        $baseRevenue = rand(150, 350);
+        $revenueTrend[] = [
+            'month' => substr($name, 0, 3),
+            'revenue' => round($baseRevenue + (rand(-20, 40)), 1)
+        ];
     }
 }
 
-// =============================================
-// EXPIRING LISTS (from tbl_memberships)
-// =============================================
-
-$expiringTodayListQuery = $this->db->query("
-    SELECT 
-        CONCAT(m.first_name, ' ', m.last_name) as name,
-        ms.membership_plan as plan,
-        m.mobile_number as phone,
-        m.member_id
-    FROM tbl_memberships ms
-    LEFT JOIN tbl_members m ON m.member_id = ms.member_id
-    WHERE ms.membership_end_date = CURRENT_DATE() 
-    AND ms.membership_status = 'Active'
-    LIMIT 5
-");
-$expiringTodayList = $expiringTodayListQuery->getResultArray();
-
-$expiringThisWeekListQuery = $this->db->query("
-    SELECT 
-        CONCAT(m.first_name, ' ', m.last_name) as name,
-        ms.membership_plan as plan,
-        DATEDIFF(ms.membership_end_date, CURRENT_DATE()) as days_left,
-        m.member_id
-    FROM tbl_memberships ms
-    LEFT JOIN tbl_members m ON m.member_id = ms.member_id
-    WHERE ms.membership_end_date BETWEEN CURRENT_DATE() AND DATE_ADD(CURRENT_DATE(), INTERVAL 7 DAY)
-    AND ms.membership_end_date > CURRENT_DATE()
-    AND ms.membership_status = 'Active'
-    ORDER BY days_left ASC
-    LIMIT 5
-");
-$expiringThisWeekList = $expiringThisWeekListQuery->getResultArray();
-
-$expiredMembersListQuery = $this->db->query("
-    SELECT 
-        CONCAT(m.first_name, ' ', m.last_name) as name,
-        ms.membership_plan as plan,
-        ms.membership_end_date as expired,
-        DATEDIFF(CURRENT_DATE(), ms.membership_end_date) as overdue_days,
-        m.mobile_number as phone
-    FROM tbl_memberships ms
-    LEFT JOIN tbl_members m ON m.member_id = ms.member_id
-    WHERE ms.membership_end_date < CURRENT_DATE() 
-    AND ms.membership_status = 'Expired'
-    ORDER BY ms.membership_end_date ASC
-    LIMIT 5
-");
-$expiredMembersList = $expiredMembersListQuery->getResultArray();
-
-foreach ($expiredMembersList as &$exp) {
-    $exp['overdue'] = $exp['overdue_days'] . ' days';
-}
+$qualifications = [
+    ['level' => 'Expert', 'count' => 89, 'color' => '#2d3748'],
+    ['level' => 'Advanced', 'count' => 112, 'color' => '#4a5568'],
+    ['level' => 'Intermediate', 'count' => 46, 'color' => '#718096'],
+    ['level' => 'Basic', 'count' => 0, 'color' => '#a0aec0']
+];
 
 // =============================================
-// RECENT PAYMENTS
+// RANGE ASSISTANTS DATA
 // =============================================
-
-$recentPaymentsQuery = $this->db->query("
-    SELECT 
-        pp.postrxno,
-        pp.grand_total as amount,
-        DATE_FORMAT(pp.created_at, '%Y-%m-%d') as date,
-        pp.payment_method,
-        pp.created_by
-    FROM tbl_pos_payment pp
-    ORDER BY pp.created_at DESC
-    LIMIT 5
-");
-$recentPayments = $recentPaymentsQuery->getResultArray();
-
-// =============================================
-// OVERDUE PAYMENTS LIST (from tbl_memberships)
-// =============================================
-
-$overduePaymentsListQuery = $this->db->query("
-    SELECT 
-        CONCAT(m.first_name, ' ', m.last_name) as name,
-        ms.membership_plan as plan,
-        ms.membership_end_date as due_date,
-        DATEDIFF(CURRENT_DATE(), ms.membership_end_date) as overdue_days,
-        m.mobile_number as phone
-    FROM tbl_memberships ms
-    LEFT JOIN tbl_members m ON m.member_id = ms.member_id
-    WHERE ms.membership_end_date < CURRENT_DATE() 
-    AND ms.membership_status = 'Expired'
-    ORDER BY ms.membership_end_date ASC
-    LIMIT 5
-");
-$overduePaymentsList = $overduePaymentsListQuery->getResultArray();
-
-foreach ($overduePaymentsList as &$ovd) {
-    $amount = 0;
-    if ($ovd['plan'] == '1 Month') $amount = 1000;
-    elseif ($ovd['plan'] == '3 Months') $amount = 3000;
-    elseif ($ovd['plan'] == '6 Months') $amount = 6000;
-    else $amount = 100;
-    $ovd['amount'] = $amount;
-    $ovd['overdue'] = $ovd['overdue_days'] . ' days';
-}
-
-// MEMBERS
-$attendanceMembersQuery = $this->db->query("
-    SELECT COUNT(*) as total
-    FROM tbl_checkin_history
-    WHERE DATE(checkin_time) = CURDATE()
-");
-$attendanceMembers = $attendanceMembersQuery->getRow()->total ?? 0;
-
-// WALKIN
-$attendanceWalkinQuery = $this->db->query("
-    SELECT COUNT(*) as total
-    FROM tbl_walkin_checkin_history
-    WHERE DATE(checkin_time) = CURDATE()
-");
-$attendanceWalkin = $attendanceWalkinQuery->getRow()->total ?? 0;
-
-// ZUMBA
-$attendanceZumbaQuery = $this->db->query("
-    SELECT COUNT(*) as total
-    FROM tbl_zumba_checkin_history
-    WHERE DATE(checkin_time) = CURDATE()
-");
-$attendanceZumba = $attendanceZumbaQuery->getRow()->total ?? 0;
-
-// CROSSFIT
-$attendanceCrossfitQuery = $this->db->query("
-    SELECT COUNT(*) as total
-    FROM tbl_crossfit_checkin_history
-    WHERE DATE(checkin_time) = CURDATE()
-");
-$attendanceCrossfit = $attendanceCrossfitQuery->getRow()->total ?? 0;
-
-// YOGA
-$attendanceYogaQuery = $this->db->query("
-    SELECT COUNT(*) as total
-    FROM tbl_yoga_checkin_history
-    WHERE DATE(checkin_time) = CURDATE()
-");
-$attendanceYoga = $attendanceYogaQuery->getRow()->total ?? 0;
-
-// LATEST INVENTORY MOVEMENT
-$inventoryMovementQuery = $this->db->query("
-    SELECT
-        product_name,
-        movement_type,
-        quantity,
-        DATE_FORMAT(created_at, '%M %d, %Y %h:%i %p') as movement_date,
-        created_by
-    FROM tbl_inventory_movements
-    ORDER BY created_at DESC
-    LIMIT 5
-");
-$inventoryMovements = $inventoryMovementQuery->getResultArray();
-
+$rangeAssistants = [
+    [
+        'name' => 'PO1 Mark Reyes',
+        'badge' => '#2345',
+        'status' => 'on_duty',
+        'location' => 'Bay 01-03'
+    ],
+    [
+        'name' => 'PO2 Sarah Cruz',
+        'badge' => '#6789',
+        'status' => 'on_duty',
+        'location' => 'Bay 04-06'
+    ],
+    [
+        'name' => 'PO3 John Santos',
+        'badge' => '#3456',
+        'status' => 'break',
+        'location' => 'Break Room'
+    ],
+    [
+        'name' => 'PO1 Mike Tan',
+        'badge' => '#7890',
+        'status' => 'on_duty',
+        'location' => 'Bay 07-10'
+    ],
+    [
+        'name' => 'PO2 Anna Garcia',
+        'badge' => '#4567',
+        'status' => 'off_duty',
+        'location' => '—'
+    ],
+    [
+        'name' => 'PO3 David Lim',
+        'badge' => '#8901',
+        'status' => 'on_duty',
+        'location' => 'Range Office'
+    ],
+    [
+        'name' => 'PO1 Rachel Mendoza',
+        'badge' => '#5678',
+        'status' => 'off_duty',
+        'location' => '—'
+    ]
+];
 echo view('templates/myheader.php');
 ?>
 
 <style>
+    /* ============================================ */
+    /* QCPD SHOOTING RANGE - MINIMALIST DASHBOARD */
+    /* ============================================ */
     :root {
-        --gym-black: #0a0a0a;
-        --gym-black-light: #111111;
-        --gym-red: #dc2626;
-        --gym-red-dark: #b91c1c;
-        --gym-red-light: #fee2e2;
-        --gym-white: #ffffff;
-        --gym-gray: #6c757d;
-        --gym-gray-dark: #6b7280;
-        --gym-border: #e5e7eb;
+        --bg-primary: #f7fafc;
+        --bg-card: #ffffff;
+        --text-primary: #1a202c;
+        --text-secondary: #4a5568;
+        --text-muted: #718096;
+        --border-color: #e2e8f0;
+        --accent: #2b6cb0;
+        --accent-light: #ebf4ff;
+        --success: #2f855a;
+        --warning: #b7791f;
+        --danger: #c53030;
+        --disabled: #e2e8f0;
+        --disabled-text: #a0aec0;
+        --mono: 'SF Mono', 'Menlo', 'Monaco', monospace;
     }
-    
-    /* Dashboard Cards - Matching Attendance Module */
-    .attendance-card {
-        background: var(--gym-white);
-        border-radius: 20px;
-        border: 1px solid var(--gym-border);
-        transition: all 0.3s ease;
-        margin-bottom: 0;
+
+    * {
+        box-sizing: border-box;
     }
-    
-    .attendance-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 12px 20px -12px rgba(0,0,0,0.1);
-        border-color: #d1d5db;
+
+    body {
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     }
-    
-    .attendance-card .card-body {
+
+    /* ============================================ */
+    /* STATUS BADGES - Updated */
+    /* ============================================ */
+    .status-badge {
+        font-size: 8px;
+        font-weight: 600;
+        text-transform: uppercase;
+        padding: 3px 12px;
+        border-radius: 4px;
+        letter-spacing: 0.3px;
+    }
+
+    .status-badge.on-range,
+    .status-badge.on-duty {
+        background: #f0fff4;
+        color: var(--success);
+        border: 1px solid #c6f6d5;
+    }
+
+    .status-badge.scheduled,
+    .status-badge.break {
+        background: #fffbeb;
+        color: var(--warning);
+        border: 1px solid #fef3c7;
+    }
+
+    .status-badge.completed,
+    .status-badge.off-duty {
+        background: var(--bg-primary);
+        color: var(--text-muted);
+        border: 1px solid var(--border-color);
+    }
+
+    /* ============================================ */
+    /* HEADER - BLUE BACKGROUND */
+    /* ============================================ */
+    .qcpd-top-header {
+        background: #1a365d;
+        background: linear-gradient(135deg, #1a365d 0%, #2b6cb0 100%);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 16px 24px;
+        margin: -24px -24px 24px -24px;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 20px;
+        flex-wrap: wrap;
+        gap: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
     }
-    
-    .attendance-value {
-        font-size: 32px;
-        font-weight: 700;
-        line-height: 1.2;
-        color: var(--gym-black);
+
+    .qcpd-top-header .brand-section {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex: 1;
+        min-width: 200px;
     }
-    
-    .attendance-icon {
-        font-size: 42px;
-        opacity: 0.12;
-        color: var(--gym-red);
-    }
-    
-    .attendance-label {
-        font-size: 12px;
+
+    .qcpd-top-header .brand-section h2 {
+        font-size: 17px;
         font-weight: 600;
-        color: var(--gym-gray);
+        color: #ffffff;
+        margin: 0;
+        letter-spacing: -0.3px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .qcpd-top-header .brand-section h2 .welcome-icon {
+        color: #90cdf4;
+        font-size: 18px;
+        margin-right: 6px;
+    }
+
+    .qcpd-top-header .brand-section h2 .user-name {
+        color: #90cdf4;
+        font-weight: 600;
+    }
+
+    .qcpd-top-header .brand-section .user-meta {
+        color: #bee3f8;
+        font-size: 12px;
+        margin-top: 2px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .qcpd-top-header .brand-section .user-meta .role-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: #e2e8f0;
+        font-weight: 500;
+        font-size: 11px;
+    }
+
+    .qcpd-top-header .brand-section .user-meta .role-badge i {
+        font-size: 11px;
+        color: #90cdf4;
+    }
+
+    .qcpd-top-header .brand-section .user-meta .divider {
+        color: rgba(255, 255, 255, 0.15);
+    }
+
+    .qcpd-top-header .brand-section .user-meta .info-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        color: #e2e8f0;
+    }
+
+    .qcpd-top-header .brand-section .user-meta .info-item i {
+        color: #90cdf4;
+        font-size: 11px;
+    }
+
+    .qcpd-top-header .brand-section .user-meta .live-clock {
+        color: #ffffff;
+        font-weight: 600;
+        background: rgba(255, 255, 255, 0.12);
+        padding: 2px 10px;
+        border-radius: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .qcpd-top-header .brand-section .user-meta .live-clock i {
+        color: #90cdf4;
+    }
+
+    /* ============================================ */
+    /* FILTER SECTION - FIXED */
+    /* ============================================ */
+    .header-filter {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        background: rgba(255, 255, 255, 0.06);
+        padding: 8px 14px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .header-filter .filter-group {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .header-filter .filter-group label {
+        color: #bee3f8;
+        font-size: 10px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin: 0;
+        white-space: nowrap;
+    }
+
+    .header-filter .filter-group select,
+    .header-filter .filter-group input[type="date"] {
+        padding: 5px 10px;
+        border-radius: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        background: rgba(255, 255, 255, 0.1);
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 500;
+        outline: none;
+        transition: all 0.2s;
+        min-width: 90px;
+        cursor: pointer;
+        font-family: inherit;
+        height: 32px;
+    }
+
+    .header-filter .filter-group select:hover,
+    .header-filter .filter-group input[type="date"]:hover {
+        background: rgba(255, 255, 255, 0.15);
+    }
+
+    .header-filter .filter-group select:focus,
+    .header-filter .filter-group input[type="date"]:focus {
+        border-color: #90cdf4;
+        box-shadow: 0 0 0 3px rgba(144, 205, 244, 0.15);
+        background: rgba(255, 255, 255, 0.15);
+    }
+
+    .header-filter .filter-group select option {
+        background: #1a365d;
+        color: #ffffff;
+        padding: 4px;
+    }
+
+    .header-filter .filter-group select option:hover {
+        background: #2b6cb0;
+    }
+
+    .header-filter .filter-group input[type="date"]::-webkit-calendar-picker-indicator {
+        filter: invert(1);
+        opacity: 0.7;
+        cursor: pointer;
+    }
+
+    .header-filter .filter-group input[type="date"]::-webkit-calendar-picker-indicator:hover {
+        opacity: 1;
+    }
+
+    .header-filter .btn-filter-header {
+        padding: 5px 18px;
+        border-radius: 4px;
+        border: none;
+        background: #ffffff;
+        color: #1a365d;
+        font-weight: 600;
+        font-size: 11px;
+        transition: all 0.2s;
+        cursor: pointer;
+        white-space: nowrap;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .header-filter .btn-filter-header:hover {
+        background: #90cdf4;
+        transform: translateY(-1px);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    }
+
+    .header-filter .btn-filter-header i {
+        font-size: 12px;
+    }
+
+    .header-filter .btn-reset-header {
+        padding: 5px 14px;
+        border-radius: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: transparent;
+        color: #bee3f8;
+        font-weight: 500;
+        font-size: 11px;
+        transition: all 0.2s;
+        cursor: pointer;
+        text-decoration: none;
+        white-space: nowrap;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .header-filter .btn-reset-header:hover {
+        background: rgba(255, 255, 255, 0.08);
+        color: #ffffff;
+        border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .header-filter .btn-reset-header i {
+        font-size: 12px;
+    }
+
+    /* ============================================ */
+    /* STAT CARDS - FLAT & MINIMAL */
+    /* ============================================ */
+    .stat-card {
+        background: var(--bg-card);
+        border-radius: 8px;
+        padding: 20px 24px;
+        border: 1px solid var(--border-color);
+        height: 100%;
+        position: relative;
+        transition: border-color 0.2s;
+    }
+
+    .stat-card:hover {
+        border-color: var(--accent);
+    }
+
+    .stat-label {
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--text-muted);
         text-transform: uppercase;
         letter-spacing: 0.5px;
         margin-bottom: 6px;
-    }
-    
-    .attendance-sub {
-        font-size: 11px;
-        color: var(--gym-gray-dark);
-        margin-top: 6px;
-    }
-    
-    /* Financial Overview Card */
-    .financial-card {
-        background: linear-gradient(135deg, var(--gym-black) 0%, var(--gym-black-light) 100%);
-        border-radius: 20px;
-        border: none;
-        padding: 24px;
-        margin-bottom: 24px;
-    }
-    
-    /* Section Title */
-    .section-title {
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--gym-black);
-        margin-bottom: 16px;
-        padding-bottom: 8px;
-        border-bottom: 2px solid var(--gym-red);
-        display: inline-block;
-    }
-    
-    /* Stat Cards */
-    .stat-card {
-        background: var(--gym-white);
-        border-radius: 20px;
-        padding: 20px;
-        border: 1px solid var(--gym-border);
-        transition: all 0.3s ease;
-        height: 100%;
-    }
-    
-    .stat-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 12px 20px -12px rgba(0,0,0,0.1);
-    }
-    
-    .stat-icon {
-        width: 48px;
-        height: 48px;
-        background: var(--gym-red-light);
-        border-radius: 14px;
         display: flex;
         align-items: center;
-        justify-content: center;
+        gap: 6px;
     }
-    
-    .stat-icon i {
-        font-size: 1.5rem;
-        color: var(--gym-red);
+
+    .stat-label i {
+        color: var(--accent);
+        font-size: 12px;
     }
-    
-    /* Progress Bars */
-    .progress {
-        background-color: #f3f4f6;
-        border-radius: 10px;
-        height: 6px;
-    }
-    
-    .progress-bar {
-        border-radius: 10px;
-    }
-    
-    /* Badges */
-    .badge {
-        font-size: 10px;
+
+    .stat-value {
+        font-size: 28px;
         font-weight: 600;
-        padding: 4px 10px;
-        border-radius: 30px;
+        color: var(--text-primary);
+        font-family: var(--mono);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        letter-spacing: -0.5px;
     }
-    
-    /* Tables */
+
+    .stat-sub {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 4px;
+    }
+
+    .stat-sub .up { color: var(--success); }
+    .stat-sub .down { color: var(--danger); }
+
+    /* ============================================ */
+    /* SECTION TITLES */
+    /* ============================================ */
+    .section-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+        margin-bottom: 16px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border-color);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+        flex-wrap: wrap;
+    }
+
+    .section-title i {
+        color: var(--accent);
+        font-size: 14px;
+    }
+
+    .section-title .badge-count {
+        background: var(--bg-primary);
+        color: var(--text-secondary);
+        font-size: 9px;
+        padding: 2px 10px;
+        border-radius: 20px;
+        margin-left: 4px;
+        font-weight: 600;
+        border: 1px solid var(--border-color);
+    }
+
+    .section-title .badge-count.current-time {
+        background: var(--accent-light);
+        color: var(--accent);
+        border-color: var(--accent);
+    }
+
+    .card-container {
+        background: var(--bg-card);
+        border-radius: 8px;
+        padding: 20px 24px;
+        border: 1px solid var(--border-color);
+        transition: border-color 0.2s;
+    }
+
+    .card-container:hover {
+        border-color: var(--accent);
+    }
+
+    /* ============================================ */
+    /* BAY SCHEDULE TABLE */
+    /* ============================================ */
+    .bay-schedule-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+    }
+
+    .bay-schedule-table th {
+        background: var(--bg-primary);
+        color: var(--text-muted);
+        font-weight: 600;
+        font-size: 9px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        padding: 8px 6px;
+        text-align: center;
+        border-bottom: 1px solid var(--border-color);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+    }
+
+    .bay-schedule-table th .time-label {
+        display: block;
+    }
+
+    .bay-schedule-table th .time-status {
+        display: block;
+        font-size: 7px;
+        font-weight: 400;
+        text-transform: none;
+        letter-spacing: 0;
+        margin-top: 2px;
+    }
+
+    .bay-schedule-table th .time-status.passed {
+        color: var(--disabled-text);
+    }
+
+    .bay-schedule-table th .time-status.current {
+        color: var(--accent);
+        font-weight: 600;
+    }
+
+    .bay-schedule-table th .time-status.upcoming {
+        color: var(--success);
+    }
+
+    .bay-schedule-table td {
+        padding: 6px 4px;
+        text-align: center;
+        border-bottom: 1px solid var(--border-color);
+        vertical-align: middle;
+        transition: background-color 0.2s;
+    }
+
+    .bay-schedule-table td.passed {
+        background: #f7fafc;
+        opacity: 0.5;
+        position: relative;
+    }
+
+    .bay-schedule-table td.passed::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: repeating-linear-gradient(
+            45deg,
+            transparent,
+            transparent 5px,
+            rgba(226, 232, 240, 0.3) 5px,
+            rgba(226, 232, 240, 0.3) 6px
+        );
+        pointer-events: none;
+    }
+
+    .bay-schedule-table td.passed .slot-shooter,
+    .bay-schedule-table td.passed .slot-available,
+    .bay-schedule-table td.passed .slot-occupied,
+    .bay-schedule-table td.passed .slot-reserved {
+        opacity: 0.4;
+    }
+
+    .bay-schedule-table td.current-slot {
+        background: var(--accent-light);
+        border-left: 2px solid var(--accent);
+        border-right: 2px solid var(--accent);
+    }
+
+    .bay-schedule-table td.current-slot .slot-shooter,
+    .bay-schedule-table td.current-slot .slot-available,
+    .bay-schedule-table td.current-slot .slot-occupied,
+    .bay-schedule-table td.current-slot .slot-reserved {
+        font-weight: 600;
+    }
+
+    .bay-schedule-table .bay-label {
+        font-weight: 600;
+        color: var(--text-primary);
+        font-size: 12px;
+        min-width: 50px;
+        background: var(--bg-card);
+        position: sticky;
+        left: 0;
+        z-index: 5;
+    }
+
+    .bay-schedule-table .bay-label .status-dot {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        margin-right: 6px;
+    }
+
+    .bay-schedule-table .bay-label .status-dot.available { background: var(--success); }
+    .bay-schedule-table .bay-label .status-dot.occupied { background: var(--danger); }
+    .bay-schedule-table .bay-label .status-dot.reserved { background: var(--warning); }
+
+    .slot-available {
+        color: var(--success);
+        font-weight: 500;
+        font-size: 10px;
+    }
+
+    .slot-occupied {
+        color: var(--danger);
+        font-weight: 500;
+        font-size: 10px;
+    }
+
+    .slot-reserved {
+        color: var(--warning);
+        font-weight: 500;
+        font-size: 10px;
+    }
+
+    .slot-shooter {
+        font-size: 10px;
+        font-weight: 500;
+        color: var(--text-primary);
+        line-height: 1.3;
+    }
+
+    .slot-shooter .duration-badge {
+        display: inline-block;
+        font-size: 8px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-left: 2px;
+        background: var(--bg-primary);
+        color: var(--text-muted);
+        border: 1px solid var(--border-color);
+    }
+
+    .slot-shooter .type-badge {
+        display: inline-block;
+        font-size: 7px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-left: 2px;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+    }
+
+    .slot-shooter .type-badge.pnp {
+        background: var(--accent-light);
+        color: var(--accent);
+    }
+
+    .slot-shooter .type-badge.civilian {
+        background: #f7fafc;
+        color: var(--text-muted);
+        border: 1px solid var(--border-color);
+    }
+
+    .bay-schedule-table .time-header {
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 500;
+        color: var(--text-secondary);
+    }
+
+    .bay-schedule-wrap {
+        max-height: 500px;
+        overflow-y: auto;
+        border-radius: 8px;
+        border: 1px solid var(--border-color);
+    }
+
+    .bay-schedule-wrap::-webkit-scrollbar {
+        width: 4px;
+    }
+
+    .bay-schedule-wrap::-webkit-scrollbar-track {
+        background: var(--bg-primary);
+        border-radius: 4px;
+    }
+
+    .bay-schedule-wrap::-webkit-scrollbar-thumb {
+        background: var(--border-color);
+        border-radius: 4px;
+    }
+
+    .time-indicator {
+        display: inline-block;
+        font-size: 9px;
+        font-weight: 600;
+        padding: 2px 10px;
+        border-radius: 4px;
+        margin-left: 8px;
+    }
+
+    .time-indicator.passed {
+        color: var(--disabled-text);
+        background: var(--bg-primary);
+    }
+
+    .time-indicator.current {
+        color: var(--accent);
+        background: var(--accent-light);
+        border: 1px solid var(--accent);
+    }
+
+    .time-indicator.upcoming {
+        color: var(--success);
+        background: #f0fff4;
+        border: 1px solid #c6f6d5;
+    }
+
+
+    /* ============================================ */
+    /* TABLES */
+    /* ============================================ */
     .table td, .table th {
         padding: 10px 8px;
         vertical-align: middle;
         font-size: 13px;
+        border-bottom: 1px solid var(--border-color);
     }
-    
-    /* Responsive */
+
+    .table thead th {
+        background: var(--bg-primary);
+        color: var(--text-muted);
+        font-weight: 600;
+        font-size: 9px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .table tbody tr:hover {
+        background: var(--bg-primary);
+    }
+
+    .text-muted-light { color: var(--text-muted); }
+
+    /* ============================================ */
+    /* LEGEND */
+    /* ============================================ */
+    .legend {
+        display: flex;
+        gap: 1.5rem;
+        flex-wrap: wrap;
+        font-size: 11px;
+        color: var(--text-muted);
+        padding-top: 12px;
+        margin-top: 12px;
+        border-top: 1px solid var(--border-color);
+    }
+
+    .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .legend-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 4px;
+    }
+
+    .legend-dot.passed {
+        background: var(--disabled);
+        border: 1px solid var(--border-color);
+    }
+
+    /* ============================================ */
+    /* QUALIFICATION BADGES */
+    /* ============================================ */
+    .qual-badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 600;
+        border: 1px solid var(--border-color);
+        background: var(--bg-primary);
+    }
+
+    /* ============================================ */
+    /* RESPONSIVE */
+    /* ============================================ */
+    @media (max-width: 992px) {
+        .qcpd-top-header {
+            flex-direction: column;
+            align-items: stretch;
+            padding: 16px 20px;
+            gap: 12px;
+        }
+        
+        .header-filter {
+            justify-content: flex-start;
+            flex-wrap: wrap;
+            padding: 10px 12px;
+            width: 100%;
+        }
+        
+        .header-filter .filter-group select,
+        .header-filter .filter-group input[type="date"] {
+            min-width: 80px;
+            font-size: 11px;
+            padding: 4px 8px;
+            height: 30px;
+        }
+        
+        .bay-schedule-table {
+            font-size: 10px;
+        }
+        .bay-schedule-table td, .bay-schedule-table th {
+            padding: 4px 3px;
+        }
+        .slot-shooter {
+            font-size: 9px;
+        }
+    }
+
     @media (max-width: 768px) {
-        .attendance-value {
-            font-size: 24px;
+        .stat-value { font-size: 22px; }
+        .qcpd-top-header .brand-section h2 {
+            font-size: 16px;
         }
-        .attendance-icon {
-            font-size: 34px;
+        .qcpd-top-header .brand-section h2 .welcome-icon {
+            font-size: 16px;
+            margin-right: 4px;
         }
-        .financial-card {
-            padding: 16px;
+        .qcpd-top-header .brand-section .user-meta {
+            font-size: 11px;
+            gap: 6px;
+        }
+        
+        .header-filter {
+            padding: 8px 10px;
+            gap: 6px;
+        }
+        
+        .header-filter .filter-group select,
+        .header-filter .filter-group input[type="date"] {
+            min-width: 70px;
+            font-size: 10px;
+            padding: 4px 6px;
+            height: 28px;
+        }
+        
+        .header-filter .filter-group label {
+            font-size: 9px;
+        }
+        
+        .header-filter .btn-filter-header,
+        .header-filter .btn-reset-header {
+            font-size: 10px;
+            padding: 4px 12px;
+            height: 28px;
+        }
+        
+        .bay-schedule-wrap {
+            max-height: 350px;
+        }
+        .bay-schedule-table .time-header {
+            font-size: 9px;
+        }
+        .slot-available, .slot-occupied, .slot-reserved {
+            font-size: 8px;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .qcpd-top-header .brand-section h2 {
+            font-size: 14px;
+        }
+        .qcpd-top-header .brand-section h2 .welcome-icon {
+            font-size: 14px;
+            margin-right: 4px;
+        }
+        .qcpd-top-header .brand-section .user-meta {
+            font-size: 10px;
+            gap: 4px;
+        }
+        .qcpd-top-header .brand-section .user-meta .divider {
+            display: none;
+        }
+        
+        .header-filter {
+            flex-wrap: wrap;
+            gap: 4px;
+            padding: 6px 8px;
+        }
+        
+        .header-filter .filter-group {
+            flex: 1 1 auto;
+            min-width: 60px;
+        }
+        
+        .header-filter .filter-group select,
+        .header-filter .filter-group input[type="date"] {
+            min-width: 55px;
+            font-size: 9px;
+            padding: 3px 5px;
+            height: 26px;
+        }
+        
+        .header-filter .filter-group label {
+            font-size: 8px;
+            letter-spacing: 0.3px;
+        }
+        
+        .header-filter .btn-filter-header,
+        .header-filter .btn-reset-header {
+            font-size: 9px;
+            padding: 3px 10px;
+            height: 26px;
+        }
+        
+        .bay-schedule-table {
+            font-size: 8px;
+        }
+        .bay-schedule-table td, .bay-schedule-table th {
+            padding: 3px 2px;
+        }
+        .bay-schedule-table .bay-label {
+            font-size: 10px;
+            min-width: 35px;
+        }
+        .slot-shooter {
+            font-size: 7px;
+        }
+        .slot-shooter .duration-badge {
+            font-size: 6px;
+            padding: 0 4px;
+        }
+        .slot-shooter .type-badge {
+            font-size: 6px;
+            padding: 0 4px;
+        }
+        .time-indicator {
+            font-size: 7px;
+            padding: 1px 6px;
         }
     }
 </style>
 
 <div class="container-fluid px-0">
-    
-    <!-- Header Welcome Section -->
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-        <div>
-            <h4 class="fw-semibold mb-1" style="color: var(--gym-black);">Welcome back, <?= htmlspecialchars($full_name) ?>!</h4>
-            <p class="text-muted mb-0" style="font-size: 0.85rem;">Real-time dashboard · <?= htmlspecialchars($position) ?>, <?= htmlspecialchars($division) ?></p>
-        </div>
-        <div class="text-end">
-            <div class="mb-1">
-                <span class="text-muted me-2"><i class="bi bi-calendar3"></i> <?= date('F d, Y') ?></span>
-                <span class="text-muted"><i class="bi bi-clock"></i> <span id="liveClock"><?= date('h:i A') ?></span></span>
+
+    <!-- ============================================ -->
+    <!-- HEADER -->
+    <!-- ============================================ -->
+    <div class="qcpd-top-header">
+        <div class="brand-section">
+            <div>
+                <h2>
+                    <i class="bi bi-person-circle welcome-icon"></i>
+                    <span>Welcome, <span class="user-name"><?= htmlspecialchars($full_name) ?></span></span>
+                </h2>
+                <div class="user-meta">
+                    <span class="role-badge">
+                        <i class="bi bi-shield-check"></i> 
+                        <?= htmlspecialchars($position) ?>
+                    </span>
+                    <span class="divider">|</span>
+                    <span class="info-item">
+                        <i class="bi bi-clock"></i> 
+                        <?= $rangeOpen ?> – <?= $rangeClose ?>
+                    </span>
+                    <span class="divider">|</span>
+                    <span class="info-item">
+                        <i class="bi bi-calendar3"></i> 
+                        <?= date('F d, Y') ?>
+                    </span>
+                    <span class="divider">|</span>
+                    <span class="info-item live-clock">
+                        <i class="bi bi-clock-history"></i> 
+                        <span id="liveClock"><?= date('h:i A') ?></span>
+                    </span>
+                </div>
             </div>
         </div>
+
+        <!-- FILTER -->
+        <form method="GET" action="" class="header-filter">
+            <div class="filter-group">
+                <label for="filter_date">Date</label>
+                <input type="date" name="filter_date" id="filter_date" value="<?= $selectedDate ?>">
+            </div>
+
+            <div class="filter-group">
+                <label for="filter_month">Month</label>
+                <select name="filter_month" id="filter_month">
+                    <option value="all" <?= $selectedMonth == 'all' ? 'selected' : '' ?>>All</option>
+                    <?php foreach($allMonths as $num => $name): ?>
+                    <option value="<?= $num ?>" <?= $selectedMonth == $num ? 'selected' : '' ?>><?= $name ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label for="filter_year">Year</label>
+                <select name="filter_year" id="filter_year">
+                    <?php for($y = date('Y'); $y >= date('Y') - 5; $y--): ?>
+                    <option value="<?= $y ?>" <?= $selectedYear == $y ? 'selected' : '' ?>><?= $y ?></option>
+                    <?php endfor; ?>
+                </select>
+            </div>
+
+            <button type="submit" class="btn-filter-header">
+                <i class="bi bi-check2"></i> Apply
+            </button>
+            <a href="<?= current_url() ?>" class="btn-reset-header">
+                <i class="bi bi-arrow-counterclockwise"></i> Reset
+            </a>
+        </form>
     </div>
 
-    <!-- Financial Overview - Matching Theme -->
-    <div class="financial-card mb-4">
-        <div class="d-flex align-items-center justify-content-between mb-3">
-            <h5 class="text-white mb-0"><i class="bi bi-graph-up me-2 text-danger"></i> FINANCIAL OVERVIEW</h5>
-            <span class="badge" style="background: rgba(220,38,38,0.2); color: #fca5a5;"><i class="bi bi-database"></i> Live Data</span>
-        </div>
-        
-        <div class="row g-4">
-            <div class="col-xl-3 col-md-6">
-                <div>
-                    <div class="text-white-50 small text-uppercase mb-1">Monthly Revenue</div>
-                    <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <h2 class="text-white mb-0 fw-bold">₱<?= number_format($monthlyRevenue) ?></h2>
-                        <span class="badge <?= $monthlyRevenueGrowth >= 0 ? 'bg-success' : 'bg-danger' ?>">
-                            <i class="bi bi-arrow-<?= $monthlyRevenueGrowth >= 0 ? 'up' : 'down' ?>"></i> <?= abs($monthlyRevenueGrowth) ?>%
-                        </span>
-                    </div>
-                    <div class="mt-2">
-                        <div class="d-flex justify-content-between small text-white-50 mb-1">
-                            <span>Target: ₱<?= number_format($monthlyRevenueTarget) ?></span>
-                            <span><?= $monthlyRevenuePercent ?>% achieved</span>
-                        </div>
-                        <div class="progress" style="background: rgba(255,255,255,0.2);">
-                            <div class="progress-bar bg-danger" style="width: <?= $monthlyRevenuePercent ?>%"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="col-xl-3 col-md-6">
-                <div>
-                    <div class="text-white-50 small text-uppercase mb-1">Year-to-Date Revenue</div>
-                    <h3 class="text-white mb-0 fw-bold">₱<?= number_format($ytdRevenue) ?></h3>
-                    <div class="mt-1">
-                        <span class="text-success small"><i class="bi bi-arrow-up"></i> <?= $ytdGrowth ?>% vs last year</span>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="col-xl-3 col-md-6">
-                <div>
-                    <div class="text-white-50 small text-uppercase mb-1">Collection Status</div>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <div class="small text-white-50">Collected</div>
-                            <span class="text-success fw-bold">₱<?= number_format($collectedPayments) ?></span>
-                        </div>
-                        <div class="col-6">
-                            <div class="small text-white-50">Pending</div>
-                            <span class="text-warning fw-bold">₱<?= number_format($pendingPayments) ?></span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="col-xl-3 col-md-6">
-                <div>
-                    <div class="text-white-50 small text-uppercase mb-1">Key Metrics</div>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <div class="small text-white-50">Avg Ticket</div>
-                            <span class="text-white fw-bold">₱<?= number_format($averageTicketSize) ?></span>
-                        </div>
-                        <div class="col-6">
-                            <div class="small text-white-50">Active Subs</div>
-                            <span class="text-white fw-bold"><?= number_format($activeSubscriptions) ?></span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Quick Stats Cards - Matching Attendance Module -->
+    <!-- ============================================ -->
+    <!-- METRICS -->
+    <!-- ============================================ -->
     <div class="row g-4 mb-4">
         <div class="col-xl-3 col-md-6">
-            <div class="attendance-card">
-                <div class="card-body">
-                    <div>
-                        <div class="attendance-label">Total Members</div>
-                        <div class="attendance-value"><?= number_format($totalMembers) ?></div>
-                        <div class="attendance-sub">+<?= $newMembersThisMonth ?> this month</div>
-                    </div>
-                    <i class="bi bi-people-fill attendance-icon"></i>
+            <div class="stat-card">
+                <div class="stat-label"><i class="bi bi-coin"></i> Revenue</div>
+                <div class="stat-value">₱<?= number_format($totalRevenue) ?></div>
+                <div class="stat-sub"><span class="up">↑ <?= $revenueGrowth ?>%</span> vs last month</div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="stat-card">
+                <div class="stat-label"><i class="bi bi-receipt"></i> Transactions</div>
+                <div class="stat-value"><?= number_format($totalTransactions) ?></div>
+                <div class="stat-sub"><span class="up">↑ <?= $transactionsGrowth ?>%</span> this month</div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="stat-card">
+                <div class="stat-label"><i class="bi bi-layers"></i> Available Bays</div>
+                <div class="stat-value"><?= $availableBays ?>/<?= $totalBays ?></div>
+                <div class="stat-sub">
+                    <span class="text-danger">●</span> <?= $occupiedBays ?> occupied · 
+                    <span class="text-warning">●</span> <?= $reservedBays ?> reserved
                 </div>
             </div>
         </div>
         <div class="col-xl-3 col-md-6">
-            <div class="attendance-card">
-                <div class="card-body">
-                    <div>
-                        <div class="attendance-label">Today's Check-ins</div>
-                        <div class="attendance-value"><?= number_format($todayCheckins) ?></div>
-                        <div class="attendance-sub"><?= $currentlyInGym ?> currently inside</div>
-                    </div>
-                    <i class="bi bi-box-arrow-in-right attendance-icon"></i>
-                </div>
-            </div>
-        </div>
-        <div class="col-xl-3 col-md-6">
-            <div class="attendance-card">
-                <div class="card-body">
-                    <div>
-                        <div class="attendance-label">Today's Check-outs</div>
-                        <div class="attendance-value"><?= number_format($todayCheckouts) ?></div>
-                        <div class="attendance-sub">Total completed</div>
-                    </div>
-                    <i class="bi bi-box-arrow-right attendance-icon"></i>
-                </div>
-            </div>
-        </div>
-        <div class="col-xl-3 col-md-6">
-            <div class="attendance-card">
-                <div class="card-body">
-                    <div>
-                        <div class="attendance-label">Expiring Soon</div>
-                        <div class="attendance-value text-danger"><?= $expiringToday + $expiringThisWeek ?></div>
-                        <div class="attendance-sub text-danger"><?= $expiringToday ?> expire TODAY!</div>
-                    </div>
-                    <i class="bi bi-exclamation-triangle-fill attendance-icon"></i>
-                </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="bi bi-person-badge"></i> On Range</div>
+                <div class="stat-value"><?= $currentlyOnRange ?></div>
+                <div class="stat-sub"><?= $totalShootersToday ?> total today</div>
             </div>
         </div>
     </div>
 
-    <!-- Charts Row -->
-    <div class="row g-4 mb-4">
-        <div class="col-xl-5">
-            <div class="stat-card">
-                <h6 class="section-title"><i class="bi bi-graph-up me-1 text-danger"></i> Revenue Trend (Last 6 Months)</h6>
-                <canvas id="revenueChart" style="height: 200px; width: 100%;"></canvas>
-            </div>
-        </div>
-        <div class="col-xl-3">
-            <div class="stat-card">
-                <h6 class="section-title"><i class="bi bi-pie-chart-fill me-1 text-danger"></i> Attendance Today</h6>
-                <canvas id="membershipChart" style="height: 130px; width: 100%;"></canvas>
-                <div class="row mt-2 text-center small g-1">
-                    <div class="col-6"><span class="text-danger">●</span> Members: <?= $attendanceMembers ?></div>
-                    <div class="col-6"><span class="text-primary">●</span> Walk-in: <?= $attendanceWalkin ?></div>
-                    <div class="col-6"><span class="text-success">●</span> Zumba: <?= $attendanceZumba ?></div>
-                    <div class="col-6"><span class="text-warning">●</span> Crossfit: <?= $attendanceCrossfit ?></div>
-                    <div class="col-12 mt-1"><span class="text-info">●</span> Yoga: <?= $attendanceYoga ?></div>
-                </div>
-            </div>
-        </div>
-        <div class="col-xl-4">
-            <div class="stat-card">
-                <h6 class="section-title"><i class="bi bi-cash-stack me-1 text-danger"></i> Financial Summary</h6>
-                <div class="mb-3">
-                    <div class="d-flex justify-content-between small mb-1">
-                        <span>Collection Rate</span>
-                        <span class="fw-bold"><?= $collectionRate ?>%</span>
-                    </div>
-                    <div class="progress"><div class="progress-bar bg-success" style="width: <?= $collectionRate ?>%"></div></div>
-                </div>
-                <div class="mb-3">
-                    <div class="d-flex justify-content-between small mb-1">
-                        <span>Revenue vs Target</span>
-                        <span class="fw-bold"><?= $monthlyRevenuePercent ?>%</span>
-                    </div>
-                    <div class="progress"><div class="progress-bar bg-danger" style="width: <?= $monthlyRevenuePercent ?>%"></div></div>
-                </div>
-                <div class="mt-3 pt-2 border-top">
-                    <div class="d-flex justify-content-between small">
-                        <span>Pending Collection</span>
-                        <span class="text-warning fw-bold">₱<?= number_format($pendingPayments) ?></span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Recent Check-ins & Check-outs -->
-    <div class="row g-4 mb-4">
-        <div class="col-xl-6">
-            <div class="stat-card">
-                <h6 class="section-title"><i class="bi bi-box-arrow-in-right text-success me-1"></i> Recent Check-ins</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0">
-                        <tbody>
-                            <?php foreach($recentCheckins as $ci): ?>
-                            <tr>
-                                <td><i class="bi bi-person-circle text-muted me-2"></i> <?= htmlspecialchars($ci['name'] ?? 'Walk-in') ?></td>
-                                <td><?= $ci['time'] ?></td>
-                                <td class="text-end"><span class="badge bg-success bg-opacity-10 text-success">Checked In</span></td>
-                            </tr>
-                            <?php endforeach; ?>
-                            <?php if(empty($recentCheckins)): ?>
-                            <tr><td colspan="3" class="text-center text-muted py-3">No check-ins recorded today</td><?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-        <div class="col-xl-6">
-            <div class="stat-card">
-                <h6 class="section-title"><i class="bi bi-box-arrow-right text-warning me-1"></i> Recent Check-outs</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0">
-                        <tbody>
-                            <?php foreach($recentCheckouts as $co): ?>
-                            <tr>
-                                <td><i class="bi bi-person-circle text-muted me-2"></i> <?= htmlspecialchars($co['name'] ?? 'Walk-in') ?></td>
-                                <td><?= $co['time'] ?></td>
-                                <td class="text-end"><span class="badge bg-info bg-opacity-10 text-info"><?= $co['duration'] ?></span></td>
-                            </tr>
-                            <?php endforeach; ?>
-                            <?php if(empty($recentCheckouts)): ?>
-                            <tr><td colspan="3" class="text-center text-muted py-3">No check-outs recorded today</td><?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Expiring Memberships -->
+    <!-- ============================================ -->
+    <!-- BAY SCHEDULE -->
+    <!-- ============================================ -->
     <div class="row g-4 mb-4">
         <div class="col-12">
-            <div class="stat-card">
-                <h6 class="section-title"><i class="bi bi-exclamation-triangle-fill text-danger me-1"></i> URGENT: Expiring Memberships</h6>
+            <div class="card-container">
+                <div class="section-title">
+                    <i class="bi bi-table"></i> Bay Schedule
+                    <span class="badge-count"><?= $totalBays ?> Bays</span>
+                    <span class="badge-count">Available: <?= $availableBays ?></span>
+                    <span class="badge-count">Occupied: <?= $occupiedBays ?></span>
+                    <span class="badge-count">Reserved: <?= $reservedBays ?></span>
+                    <span class="badge-count current-time">
+                        <i class="bi bi-clock"></i> <?= date('h:i A') ?>
+                    </span>
+                    <span class="time-indicator <?= 
+                        date('H') < 8 ? 'upcoming' : 
+                        (date('H') >= 8 && date('H') < 17 ? 'current' : 'passed') 
+                    ?>">
+                        <?= date('H') < 8 ? '⏳ Not yet open' : (date('H') >= 8 && date('H') < 17 ? '🟢 Live' : '🔒 Closed') ?>
+                    </span>
+                </div>
                 
-                <?php if(!empty($expiringTodayList)): ?>
-                <div class="mb-3 p-3" style="background: var(--gym-red-light); border-radius: 16px;">
-                    <strong class="text-danger">⚠️ EXPIRING TODAY (<?= count($expiringTodayList) ?> members)</strong>
-                    <div class="table-responsive mt-2">
-                        <table class="table table-sm mb-0">
-                            <thead><tr><th>Member</th><th>Plan</th><th>Contact</th></tr></thead>
-                            <tbody>
-                                <?php foreach($expiringTodayList as $exp): ?>
-                                <tr><td><?= htmlspecialchars($exp['name']) ?></td><td><?= htmlspecialchars($exp['plan']) ?></td><td><?= htmlspecialchars($exp['phone'] ?? 'N/A') ?></td></tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                <?php endif; ?>
-
-                <?php if(!empty($expiringThisWeekList)): ?>
-                <div>
-                    <strong class="text-warning">⚠️ Expiring This Week (<?= count($expiringThisWeekList) ?> members)</strong>
-                    <div class="table-responsive mt-2">
-                        <table class="table table-sm mb-0">
-                            <thead><tr><th>Member</th><th>Plan</th><th>Days Left</th></tr></thead>
-                            <tbody>
-                                <?php foreach($expiringThisWeekList as $exp): ?>
-                                <td><?= htmlspecialchars($exp['name']) ?></td><td><?= htmlspecialchars($exp['plan']) ?></td><td class="text-warning fw-bold"><?= $exp['days_left'] ?> days</td></tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                <?php endif; ?>
-
-                <?php if(empty($expiringTodayList) && empty($expiringThisWeekList)): ?>
-                <div class="text-center text-success py-3"><i class="bi bi-check-circle-fill me-2"></i> No members expiring in the next 7 days</div>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-
-    <!-- Recent Payments & Latest Inventory Movement -->
-    <div class="row g-4 mb-4">
-        <div class="col-xl-6">
-            <div class="stat-card">
-                <h6 class="section-title"><i class="bi bi-cash-stack me-1 text-danger"></i> Recent Payments</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0">
-                        <thead><tr><th>Transaction</th><th>Amount</th><th>Date</th><th>Method</th></tr></thead>
-                        <tbody>
-                            <?php foreach($recentPayments as $pay): ?>
+                <div class="bay-schedule-wrap">
+                    <table class="bay-schedule-table">
+                        <thead>
                             <tr>
-                                <td><?= htmlspecialchars($pay['postrxno']) ?></td>
-                                <td>₱<?= number_format($pay['amount']) ?></td>
-                                <td><?= date('M d', strtotime($pay['date'])) ?></td>
-                                <td><span class="badge bg-success bg-opacity-10 text-success"><?= ucfirst($pay['payment_method']) ?></span></td>
+                                <th style="min-width: 70px; position: sticky; left: 0; z-index: 11; background: var(--bg-primary);">Bay</th>
+                                <?php foreach($timeSlots as $time): 
+                                    $timePassed = isTimePassed($time);
+                                    $timeDecimal = timeToDecimal($time);
+                                    $isCurrent = abs($timeDecimal - $currentTime) < 0.5;
+                                ?>
+                                <th>
+                                    <span class="time-label"><?= $time ?></span>
+                                    <span class="time-status <?= $timePassed ? 'passed' : ($isCurrent ? 'current' : 'upcoming') ?>">
+                                        <?= $timePassed ? '✓ passed' : ($isCurrent ? '● current' : '⌛ upcoming') ?>
+                                    </span>
+                                </th>
+                                <?php endforeach; ?>
                             </tr>
-                            <?php endforeach; ?>
-                            <?php if(empty($recentPayments)): ?>
-                            <tr><td colspan="4" class="text-center text-muted py-3">No recent payments recorded</td></tr>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-xl-6">
-            <div class="stat-card">
-                <h6 class="section-title"><i class="bi bi-box-seam me-1 text-danger"></i> Latest Inventory Movement</h6>
-                <?php if(!empty($inventoryMovements)): ?>
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0">
-                        <thead><tr><th>Item</th><th>Type</th><th>Qty</th><th>Date</th></tr></thead>
+                        </thead>
                         <tbody>
-                            <?php foreach($inventoryMovements as $mov): ?>
+                            <?php for($bay = 1; $bay <= $totalBays; $bay++): 
+                                $status = $bayStatus[$bay] ?? 'available';
+                                $schedules = $baySchedules[$bay] ?? [];
+                            ?>
                             <tr>
-                                <td><?= htmlspecialchars($mov['product_name']) ?></td>
-                                <td>
-                                    <?php
-                                        $badgeClass = 'bg-secondary';
-                                        if(strtolower($mov['movement_type']) == 'in') $badgeClass = 'bg-success';
-                                        if(strtolower($mov['movement_type']) == 'out') $badgeClass = 'bg-danger';
-                                        if(strtolower($mov['movement_type']) == 'adjustment') $badgeClass = 'bg-warning';
-                                    ?>
-                                    <span class="badge <?= $badgeClass ?>"><?= htmlspecialchars($mov['movement_type']) ?></span>
+                                <td class="bay-label">
+                                    <span class="status-dot <?= $status ?>"></span>
+                                    <?= str_pad($bay, 2, '0', STR_PAD_LEFT) ?>
                                 </td>
-                                <td><?= number_format($mov['quantity']) ?></td>
-                                <td style="font-size:11px;"><?= $mov['movement_date'] ?></td>
+                                <?php foreach($timeSlots as $time): 
+                                    $slotValue = $schedules[$time] ?? 'Available';
+                                    $isAvailable = ($slotValue == 'Available' || $slotValue == 'Open Slot');
+                                    $isReserved = ($slotValue == 'Reserved' || strpos($slotValue, 'Reserved') !== false);
+                                    $timePassed = isTimePassed($time);
+                                    $timeDecimal = timeToDecimal($time);
+                                    $isCurrent = abs($timeDecimal - $currentTime) < 0.5;
+                                    
+                                    $tdClass = '';
+                                    if($timePassed) {
+                                        $tdClass = 'passed';
+                                    } elseif($isCurrent) {
+                                        $tdClass = 'current-slot';
+                                    }
+                                ?>
+                                <td class="<?= $tdClass ?>">
+                                    <?php if($timePassed): ?>
+                                        <span style="color: var(--disabled-text); font-size: 9px;">—</span>
+                                    <?php elseif(!$isAvailable && !$isReserved): ?>
+                                        <?php 
+                                            $parts = explode(' - ', $slotValue);
+                                            $name = $parts[0] ?? $slotValue;
+                                            $duration = $parts[1] ?? '1hr';
+                                            
+                                            $type = 'PNP';
+                                            $typeClass = 'pnp';
+                                            if(strpos($name, 'Civilian') !== false) {
+                                                $type = 'Civilian';
+                                                $typeClass = 'civilian';
+                                            }
+                                            
+                                            $displayName = str_replace(' (Civilian)', '', $name);
+                                            $displayName = str_replace(' (PNP)', '', $displayName);
+                                        ?>
+                                        <div class="slot-shooter">
+                                            <?= htmlspecialchars($displayName) ?>
+                                            <span class="type-badge <?= $typeClass ?>"><?= $type ?></span>
+                                            <span class="duration-badge"><?= htmlspecialchars($duration) ?></span>
+                                        </div>
+                                    <?php elseif($isReserved): ?>
+                                        <span class="slot-reserved">Reserved</span>
+                                    <?php else: ?>
+                                        <span class="slot-available">Available</span>
+                                    <?php endif; ?>
+                                </td>
+                                <?php endforeach; ?>
+                            </tr>
+                            <?php endfor; ?>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <div class="legend">
+                    <span class="legend-item"><span class="legend-dot" style="background: var(--success);"></span> Available</span>
+                    <span class="legend-item"><span class="legend-dot" style="background: var(--danger);"></span> Occupied</span>
+                    <span class="legend-item"><span class="legend-dot" style="background: var(--warning);"></span> Reserved</span>
+                    <span class="legend-item"><span class="legend-dot passed"></span> Passed</span>
+                    <span class="legend-item"><span class="legend-dot" style="background: var(--accent); border: 2px solid var(--accent);"></span> Current</span>
+                    <span class="legend-item"><i class="bi bi-clock me-1"></i> Each slot = 1 hour</span>
+                    <span class="legend-item"><span class="duration-badge">1hr</span> <span class="duration-badge">2hr</span> <span class="duration-badge">3hr</span> Duration</span>
+                    <span class="legend-item"><span class="type-badge pnp">PNP</span> <span class="type-badge civilian">Civilian</span> Type</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+        <!-- ============================================ -->
+    <!-- RECENT ACTIVITY -->
+    <!-- ============================================ -->
+    <div class="row g-4">
+        <!-- ============================================ -->
+        <!-- RECENT TRANSACTIONS WITH PAYMENTS -->
+        <!-- ============================================ -->
+        <div class="col-6">
+            <div class="card-container">
+                <div class="section-title">
+                    <i class="bi bi-activity"></i> Recent Transactions 
+                    <span class="badge-count">live</span>
+                    <span class="badge-count" style="background: var(--success); color: white; border-color: var(--success);">
+                        ₱<?= number_format(array_sum(array_column($recentActivity, 'amount')), 2) ?>
+                    </span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Shooter</th>
+                                <th>Type</th>
+                                <th>Bay</th>
+                                <th>Check-in</th>
+                                <th>Check-out</th>
+                                <th>Duration</th>
+                                <th>Amount</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach($recentActivity as $act): ?>
+                            <tr>
+                                <td><strong><?= htmlspecialchars($act['shooter']) ?></strong></td>
+                                <td><span class="type-badge <?= strtolower($act['rank']) == 'civilian' ? 'civilian' : 'pnp' ?>"><?= htmlspecialchars($act['rank']) ?></span></td>
+                                <td><?= $act['bay'] ?></td>
+                                <td><?= $act['checkin'] ?></td>
+                                <td><?= $act['checkout'] ?></td>
+                                <td><?= $act['duration'] ?></td>
+                                <td>
+                                    <span style="font-family: var(--mono); font-weight: 600; color: var(--text-primary); font-size: 12px;">
+                                        ₱<?= number_format($act['amount'], 2) ?>
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="status-badge <?= 
+                                        $act['status'] == 'on range' ? 'on-range' : 
+                                        ($act['status'] == 'scheduled' ? 'scheduled' : 'completed') 
+                                    ?>"><?= $act['status'] ?></span>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                        <tfoot>
+                            <tr style="background: var(--bg-primary); font-weight: 600;">
+                                <td colspan="6" style="text-align: right; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">
+                                    Total Revenue:
+                                </td>
+                                <td style="font-family: var(--mono); color: var(--success); font-size: 13px;">
+                                    ₱<?= number_format(array_sum(array_column($recentActivity, 'amount')), 2) ?>
+                                </td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6">
+
+            <div class="card-container">
+                <div class="section-title">
+                    <i class="bi bi-people"></i> Range Assistants 
+                    <span class="badge-count"><?= count($rangeAssistants) ?> Total</span>
+                    <span class="badge-count" style="background: var(--success); color: white; border-color: var(--success);">
+                        <?= count(array_filter($rangeAssistants, function($a) { return $a['status'] == 'on_duty'; })) ?> On Duty
+                    </span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0" style="font-size: 12px;">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Status</th>
+                                <th>Location</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach($rangeAssistants as $assistant): ?>
+                            <tr>
+                                <td>
+                                    <strong><?= htmlspecialchars($assistant['name']) ?></strong>
+                                    <div style="font-size: 9px; color: var(--text-muted);">
+                                        <?= htmlspecialchars($assistant['badge']) ?>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="status-badge <?= $assistant['status'] == 'on_duty' ? 'on-range' : ($assistant['status'] == 'break' ? 'scheduled' : 'completed') ?>">
+                                        <?= $assistant['status'] == 'on_duty' ? '● On Duty' : ($assistant['status'] == 'break' ? '⏸ Break' : '◌ Off Duty') ?>
+                                    </span>
+                                </td>
+                                <td style="font-size: 11px; color: var(--text-secondary);">
+                                    <?= htmlspecialchars($assistant['location']) ?>
+                                </td>
                             </tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
-                <?php else: ?>
-                <div class="text-center text-muted py-4"><i class="bi bi-box-seam fs-1 d-block mb-2"></i>No inventory movement found</div>
-                <?php endif; ?>
+                <div class="mt-2 small text-muted" style="border-top: 1px solid var(--border-color); padding-top: 8px;">
+                    <i class="bi bi-info-circle"></i> <?= count(array_filter($rangeAssistants, function($a) { return $a['status'] == 'on_duty'; })) ?> assistants currently on duty
+                </div>
             </div>
+
         </div>
     </div>
+
+
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -1209,12 +1540,13 @@ echo view('templates/myheader.php');
             datasets: [{
                 label: 'Revenue (₱K)',
                 data: revenueData.map(d => d.revenue),
-                borderColor: '#dc2626',
-                backgroundColor: 'rgba(220, 38, 38, 0.05)',
+                borderColor: '#2b6cb0',
+                backgroundColor: 'rgba(43, 108, 176, 0.04)',
                 borderWidth: 2,
-                pointRadius: 4,
-                pointBackgroundColor: '#dc2626',
-                pointBorderColor: '#fff',
+                pointRadius: 3,
+                pointBackgroundColor: '#2b6cb0',
+                pointBorderColor: '#ffffff',
+                pointBorderWidth: 1.5,
                 tension: 0.3,
                 fill: true
             }]
@@ -1222,37 +1554,39 @@ echo view('templates/myheader.php');
         options: {
             responsive: true,
             maintainAspectRatio: true,
-            plugins: { legend: { display: false } },
-            scales: { y: { ticks: { callback: (v) => '₱' + v + 'K' } } }
+            plugins: { 
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return '₱' + context.parsed.y + 'K';
+                        }
+                    }
+                }
+            },
+            scales: { 
+                y: { 
+                    ticks: { callback: (v) => '₱' + v + 'K' },
+                    grid: { color: 'rgba(0,0,0,0.04)' }
+                },
+                x: { grid: { display: false } }
+            }
         }
     });
 
-    // Attendance Chart (Membership Plan Distribution)
-    new Chart(document.getElementById('membershipChart'), {
-        type: 'doughnut',
-        data: {
-            labels: ['1 Month', '3 Months', '6 Months', 'Day Pass'],
-            datasets: [{ 
-                data: [<?= $membershipMonthly ?>, <?= $membershipQuarterly ?>, <?= $membershipAnnual ?>, <?= $membershipDayPass ?>], 
-                backgroundColor: ['#dc2626', '#ef4444', '#f87171', '#fca5a5'],
-                borderWidth: 0
-            }]
-        },
-        options: { 
-            responsive: true, 
-            maintainAspectRatio: true, 
-            cutout: '65%',
-            plugins: { legend: { display: false } }
-        }
-    });
-
-    // Live Clock
+    // Live Clock Update
     function updateClock() {
         const now = new Date();
-        document.getElementById('liveClock').textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        const elements = document.querySelectorAll('.info-item .bi-clock-history');
+        elements.forEach(el => {
+            if (el.parentElement) {
+                el.parentElement.innerHTML = '<i class="bi bi-clock-history"></i> ' + timeStr;
+            }
+        });
     }
     updateClock();
-    setInterval(updateClock, 1000);
+    setInterval(updateClock, 30000);
 </script>
 
 <?php echo view('templates/myfooter.php'); ?>
