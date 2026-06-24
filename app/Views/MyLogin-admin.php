@@ -25,27 +25,39 @@
     }
 
     /* ============================================ */
-    /* LEFT SIDE — QCPD BRAND (clean, no heavy overlay) */
+    /* LEFT SIDE — QCPD BRAND */
     /* ============================================ */
     .left {
       flex: 1;
-      background: #0f1217; /* solid dark base, no busy patterns */
+      background: #0f1217;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 3rem;
       position: relative;
+      overflow: hidden;
     }
 
-    /* subtle radial glow — not intrusive */
+    /* subtle glow effects */
+    .left::before {
+      content: '';
+      position: absolute;
+      top: -30%;
+      right: -20%;
+      width: 80%;
+      height: 80%;
+      background: radial-gradient(circle, rgba(0, 120, 220, 0.05) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
     .left::after {
       content: '';
       position: absolute;
-      top: -20%;
-      right: -10%;
-      width: 70%;
-      height: 70%;
-      background: radial-gradient(circle, rgba(0, 120, 220, 0.04) 0%, transparent 70%);
+      bottom: -20%;
+      left: -20%;
+      width: 60%;
+      height: 60%;
+      background: radial-gradient(circle, rgba(79, 195, 255, 0.03) 0%, transparent 70%);
       pointer-events: none;
     }
 
@@ -53,9 +65,10 @@
       max-width: 520px;
       position: relative;
       z-index: 2;
+      width: 100%;
     }
 
-    /* ---- brand header: "QCPD Shooting Range Management System" in one line ---- */
+    /* Brand Header */
     .brand-header {
       display: flex;
       align-items: center;
@@ -75,6 +88,12 @@
       border: 1px solid rgba(0, 150, 255, 0.2);
       box-shadow: 0 6px 16px -4px rgba(0,0,0,0.6);
       flex-shrink: 0;
+      transition: all 0.3s ease;
+    }
+
+    .shield-icon:hover {
+      border-color: rgba(79, 195, 255, 0.4);
+      box-shadow: 0 6px 20px -4px rgba(79, 195, 255, 0.15);
     }
 
     .shield-icon i {
@@ -84,12 +103,11 @@
     }
 
     .brand-title {
-      font-size: 22px;
+      font-size: 20px;
       font-weight: 700;
       color: #f0f4fa;
       letter-spacing: -0.2px;
       line-height: 1.2;
-      white-space: nowrap;
     }
 
     .brand-title span {
@@ -108,78 +126,90 @@
       background: none;
     }
 
-    /* ---- description ---- */
+    /* Description */
     .desc {
       color: #a0b8cc;
-      font-size: 15px;
-      line-height: 1.6;
-      margin: 6px 0 32px 0;
+      font-size: 14px;
+      line-height: 1.7;
+      margin: 4px 0 28px 0;
       padding-left: 18px;
-      border-left: 3px solid #1e4b6b;
+      border-left: 3px solid rgba(79, 195, 255, 0.25);
     }
 
-    /* ---- stats ---- */
+    .desc i {
+      color: #4fc3ff;
+      margin-right: 4px;
+    }
+
+    /* Stats - Fixed alignment with proper spacing */
     .stats {
-      display: flex;
-      gap: 18px;
-      margin-bottom: 36px;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 32px;
     }
 
     .stat-item {
       background: rgba(255, 255, 255, 0.02);
-      border-radius: 16px;
-      padding: 16px 18px;
-      flex: 1;
-      min-width: 90px;
+      border-radius: 14px;
+      padding: 16px 14px;
       border: 1px solid rgba(255, 255, 255, 0.04);
-      transition: 0.2s;
+      transition: all 0.3s ease;
+      text-align: center;
     }
 
     .stat-item:hover {
-      background: rgba(0, 150, 255, 0.04);
-      border-color: rgba(0, 150, 255, 0.15);
-      transform: translateY(-2px);
+      background: rgba(0, 150, 255, 0.05);
+      border-color: rgba(79, 195, 255, 0.15);
+      transform: translateY(-3px);
     }
 
     .stat-value {
-      font-size: 26px;
+      font-size: 24px;
       font-weight: 800;
       color: #eef4fa;
-      margin-bottom: 2px;
       font-family: 'JetBrains Mono', monospace;
       display: flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
     }
 
     .stat-value i {
       font-size: 18px;
       color: #4fc3ff;
+      opacity: 0.7;
     }
 
-    /* time range: two blocks */
+    /* Fixed: Range Operations - properly centered and aligned */
     .stat-value.time-range {
-      font-size: 22px;
+      font-size: 16px;
       font-weight: 700;
-      gap: 6px;
+      gap: 4px;
       flex-wrap: wrap;
+      justify-content: center;
     }
 
     .stat-value.time-range .time-block {
-      background: rgba(79, 195, 255, 0.08);
-      padding: 0 10px;
+      background: rgba(79, 195, 255, 0.1);
+      padding: 2px 10px;
       border-radius: 6px;
-      border: 1px solid rgba(79, 195, 255, 0.10);
+      border: 1px solid rgba(79, 195, 255, 0.12);
       font-weight: 700;
       letter-spacing: 0.5px;
+      font-size: 15px;
     }
 
     .stat-value.time-range .sep {
       color: #4fc3ff;
-      opacity: 0.4;
+      opacity: 0.3;
       font-weight: 300;
-      font-size: 18px;
+      font-size: 14px;
+    }
+
+    .stat-value.time-range i {
+      font-size: 16px;
+      opacity: 0.7;
     }
 
     .stat-label {
@@ -188,32 +218,53 @@
       color: #7a93aa;
       text-transform: uppercase;
       letter-spacing: 0.8px;
-      margin-top: 2px;
+      margin-top: 4px;
     }
 
-    /* ---- features ---- */
+    /* Features / Modules List */
     .features {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      padding-top: 24px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 16px;
+      padding-top: 20px;
       border-top: 1px solid rgba(255, 255, 255, 0.04);
     }
 
     .feature-item {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       color: #b0c8dd;
-      font-size: 13px;
+      font-size: 12px;
+      padding: 6px 0;
+      transition: all 0.2s ease;
+    }
+
+    .feature-item:hover {
+      color: #d6e5f5;
+      transform: translateX(4px);
     }
 
     .feature-item i {
-      font-size: 17px;
+      font-size: 16px;
       color: #4fc3ff;
-      width: 24px;
+      width: 20px;
       text-align: center;
       flex-shrink: 0;
+      opacity: 0.6;
+    }
+
+    .feature-item .module-tag {
+      font-size: 8px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #4fc3ff;
+      background: rgba(79, 195, 255, 0.08);
+      padding: 1px 8px;
+      border-radius: 10px;
+      margin-left: auto;
+      opacity: 0.5;
     }
 
     .feature-item strong {
@@ -222,7 +273,7 @@
     }
 
     /* ============================================ */
-    /* RIGHT SIDE — LOGIN (clean, light) */
+    /* RIGHT SIDE — LOGIN */
     /* ============================================ */
     .right {
       width: 480px;
@@ -255,6 +306,12 @@
       margin: 0 auto 12px;
       border: 1px solid rgba(0, 150, 255, 0.15);
       box-shadow: 0 10px 20px -8px rgba(0, 40, 70, 0.3);
+      transition: all 0.3s ease;
+    }
+
+    .logo-icon:hover {
+      transform: scale(1.03);
+      border-color: rgba(79, 195, 255, 0.3);
     }
 
     .logo-icon i {
@@ -299,7 +356,7 @@
       color: #4d6a82;
     }
 
-    /* form */
+    /* Form */
     .form-group {
       margin-bottom: 18px;
     }
@@ -312,6 +369,10 @@
       display: block;
       text-transform: uppercase;
       letter-spacing: 0.8px;
+    }
+
+    .form-group label i {
+      color: #4fc3ff;
     }
 
     .input-wrapper {
@@ -449,8 +510,11 @@
     /* RESPONSIVE */
     /* ============================================ */
     @media (max-width: 1000px) {
-      .stats { gap: 12px; }
-      .stat-item { padding: 14px; }
+      .stats { gap: 10px; }
+      .stat-item { padding: 14px 10px; }
+      .stat-value { font-size: 20px; }
+      .stat-value.time-range { font-size: 14px; }
+      .features { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 860px) {
@@ -463,20 +527,26 @@
       .right { padding: 1rem; }
       .login-wrap { padding: 1rem; }
       .header h3 { font-size: 20px; }
-      .brand-title { font-size: 18px; white-space: normal; }
-      .stat-value.time-range { font-size: 18px; }
+      .brand-title { font-size: 18px; }
+      .stat-value.time-range { font-size: 13px; }
+      .stat-value.time-range .time-block { font-size: 13px; padding: 1px 8px; }
+      .stats { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+      .stat-item { padding: 10px 6px; }
+      .stat-value { font-size: 17px; }
+      .stat-value i { font-size: 14px; }
+      .stat-label { font-size: 8px; letter-spacing: 0.5px; }
     }
   </style>
 </head>
 <body>
 
 <!-- ========================================================= -->
-<!-- LEFT SIDE — QCPD BRAND (clean background) -->
+<!-- LEFT SIDE — QCPD BRAND -->
 <!-- ========================================================= -->
 <div class="left">
   <div class="left-content">
 
-    <!-- brand: QCPD Shooting Range Management System (one line) -->
+    <!-- Brand Header -->
     <div class="brand-header">
       <div class="shield-icon">
         <i class="bi bi-shield-fill-check"></i>
@@ -487,17 +557,17 @@
     </div>
 
     <div class="desc">
-      <i class="bi bi-dot" style="color: #4fc3ff;"></i> Secure range management — lane scheduling, ammunition tracking, qualification records, and personnel access in one centralized platform.
+      <i class="bi bi-dot"></i> Secure range management — lane scheduling, ammunition tracking, qualification records, and personnel access in one centralized platform.
     </div>
 
-    <!-- stats -->
+    <!-- Stats - Fixed alignment -->
     <div class="stats">
       <div class="stat-item">
-        <div class="stat-value"><i class="bi bi-layers-fill"></i> 12</div>
+        <div class="stat-value"><i class="bi bi-layers-fill"></i> 10</div>
         <div class="stat-label">Active Lanes</div>
       </div>
       <div class="stat-item">
-        <div class="stat-value"><i class="bi bi-person-badge"></i> 20+</div>
+        <div class="stat-value"><i class="bi bi-person-badge"></i> 8+</div>
         <div class="stat-label">Range Assistants</div>
       </div>
       <div class="stat-item">
@@ -511,23 +581,37 @@
       </div>
     </div>
 
-    <!-- features -->
+    <!-- Modules / Features -->
     <div class="features">
       <div class="feature-item">
-        <i class="bi bi-check-circle-fill"></i>
-        <span><strong>Real-time lane status</strong> &amp; reservation system</span>
+        <i class="bi bi-receipt"></i>
+        <span><strong>Transactions</strong></span>
+        <span class="module-tag">Range Ops</span>
       </div>
       <div class="feature-item">
-        <i class="bi bi-check-circle-fill"></i>
-        <span><strong>Firearm &amp; ammunition inventory</strong> with logging</span>
+        <i class="bi bi-people"></i>
+        <span><strong>Range Assistants</strong></span>
+        <span class="module-tag">Personnel</span>
       </div>
       <div class="feature-item">
-        <i class="bi bi-check-circle-fill"></i>
-        <span><strong>Qualification tracking</strong> &amp; certification expiry</span>
+        <i class="bi bi-grid-3x3-gap-fill"></i>
+        <span><strong>Bay Status</strong></span>
+        <span class="module-tag">Facility</span>
       </div>
       <div class="feature-item">
-        <i class="bi bi-check-circle-fill"></i>
-        <span><strong>Incident reporting</strong> &amp; maintenance scheduler</span>
+        <i class="bi bi-gun"></i>
+        <span><strong>Firearms &amp; Ammo</strong></span>
+        <span class="module-tag">Inventory</span>
+      </div>
+      <div class="feature-item">
+        <i class="bi bi-box"></i>
+        <span><strong>Equipment</strong></span>
+        <span class="module-tag">Inventory</span>
+      </div>
+      <div class="feature-item">
+        <i class="bi bi-file-earmark-bar-graph"></i>
+        <span><strong>Range Reports</strong></span>
+        <span class="module-tag">Reports</span>
       </div>
     </div>
   </div>
@@ -622,7 +706,7 @@
     }
   });
 
-  // Flashdata error (from CI) — uncomment when backend ready
+  // Flashdata error (from CI)
   <?php if(session()->getFlashdata('login_error')): ?>
     toastr.error('<?= session()->getFlashdata('login_error') ?>', 'Authentication failed');
   <?php endif; ?>

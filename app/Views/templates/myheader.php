@@ -276,6 +276,9 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
       font-weight: 500;
       background: rgba(79, 195, 255, 0.04);
       border: 1px solid rgba(79, 195, 255, 0.06);
+      cursor: pointer;
+      width: 100%;
+      text-align: left;
     }
 
     .logout-link:hover {
@@ -287,6 +290,94 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
     .logout-link i {
       font-size: 1.2rem;
       width: 24px;
+    }
+
+    /* ============================================ */
+    /* LOGOUT CONFIRMATION MODAL */
+    /* ============================================ */
+    .logout-modal .modal-content {
+      background: var(--qcpd-white);
+      border-radius: 16px;
+      border: 1px solid #d7e2ec;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+    }
+
+    .logout-modal .modal-header {
+      border-bottom: 1px solid #d7e2ec;
+      padding: 18px 24px;
+    }
+
+    .logout-modal .modal-header .modal-title {
+      font-weight: 600;
+      color: #0f1f2e;
+    }
+
+    .logout-modal .modal-header .modal-title i {
+      color: var(--qcpd-blue-dark);
+      font-size: 1.2rem;
+    }
+
+    .logout-modal .modal-body {
+      padding: 30px 24px;
+      text-align: center;
+    }
+
+    .logout-modal .modal-body .logout-icon {
+      font-size: 56px;
+      color: var(--qcpd-blue);
+      opacity: 0.6;
+      margin-bottom: 16px;
+    }
+
+    .logout-modal .modal-body h4 {
+      font-weight: 600;
+      color: #0f1f2e;
+      margin-bottom: 8px;
+    }
+
+    .logout-modal .modal-body p {
+      color: #5d7b93;
+      font-size: 0.95rem;
+      margin-bottom: 0;
+    }
+
+    .logout-modal .modal-footer {
+      border-top: 1px solid #d7e2ec;
+      padding: 16px 24px;
+      gap: 10px;
+    }
+
+    .logout-modal .btn-cancel {
+      background: #f1f5f9;
+      border: 1px solid #d7e2ec;
+      border-radius: 8px;
+      padding: 8px 24px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: #5d7b93;
+      transition: 0.2s;
+    }
+
+    .logout-modal .btn-cancel:hover {
+      background: #e5edf5;
+      border-color: #bccfdf;
+    }
+
+    .logout-modal .btn-logout-confirm {
+      background: var(--qcpd-blue-dark);
+      border: none;
+      border-radius: 8px;
+      padding: 8px 24px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: #ffffff;
+      transition: 0.2s;
+    }
+
+    .logout-modal .btn-logout-confirm:hover {
+      background: #0073c4;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 150, 255, 0.3);
     }
 
     /* ============================================ */
@@ -529,28 +620,38 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
             <span>RANGE OPERATIONS</span>
           </li>
 
-          <li class="sidebar-item <?= strpos($current_url, 'lanemanagement') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>lanemanagement?meaction=MAIN">
-              <i class="ti ti-crosshair"></i>
-              <span>Range Management</span>
-            </a>
+          <li class="sidebar-item <?= strpos($current_url, 'transactions') !== false ? 'active' : ''; ?>">
+              <a class="sidebar-link" href="<?=site_url();?>transactions">
+                  <i class="ti ti-receipt"></i>
+                  <span>Transactions</span>
+              </a>
           </li>
 
-          <li class="sidebar-item <?= strpos($current_url, 'rangeschedule') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>rangeschedule?meaction=MAIN">
-              <i class="ti ti-clock-check"></i>
-              <span>Schedule</span>
-            </a>
+          <!-- PERSONNEL -->
+          <li class="nav-small-cap">
+            <span>PERSONNEL</span>
           </li>
 
-          <li class="sidebar-item <?= strpos($current_url, 'shootertracking') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>shootertracking?meaction=MAIN">
-              <i class="ti ti-user-check"></i>
-              <span>Shooter Tracking</span>
-            </a>
+          <li class="sidebar-item <?= strpos($current_url, 'rangeassistants') !== false ? 'active' : ''; ?>">
+              <a class="sidebar-link" href="<?=site_url();?>rangeassistants">
+                  <i class="ti ti-users"></i>
+                  <span>Range Assistants</span>
+              </a>
           </li>
 
-          <!-- INVENTORY -->
+          <!-- FACILITY -->
+        <li class="nav-small-cap">
+            <span>FACILITY</span>
+        </li>
+
+          <li class="sidebar-item <?= strpos($current_url, 'baystatus') !== false ? 'active' : ''; ?>">
+              <a class="sidebar-link" href="<?=site_url();?>baystatus">
+                  <i class="ti ti-layout-grid"></i>
+                  <span>Bay Status</span>
+              </a>
+          </li>
+
+                    <!-- INVENTORY -->
           <li class="nav-small-cap">
             <span>INVENTORY</span>
           </li>
@@ -569,42 +670,16 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
             </a>
           </li>
 
-          <!-- PERSONNEL -->
-          <li class="nav-small-cap">
-            <span>PERSONNEL</span>
-          </li>
-
-          <li class="sidebar-item <?= strpos($current_url, 'officersmanagement') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>officersmanagement?meaction=MAIN">
-              <i class="ti ti-users"></i>
-              <span>Officers</span>
-            </a>
-          </li>
-
-          <li class="sidebar-item <?= strpos($current_url, 'certifications') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>certifications?meaction=MAIN">
-              <i class="ti ti-certificate"></i>
-              <span>Certifications</span>
-            </a>
-          </li>
-
           <!-- REPORTS -->
           <li class="nav-small-cap">
-            <span>REPORTS</span>
+              <span>REPORTS</span>
           </li>
 
           <li class="sidebar-item <?= strpos($current_url, 'rangereports') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>rangereports?meaction=MAIN">
-              <i class="ti ti-file-report"></i>
-              <span>Range Reports</span>
-            </a>
-          </li>
-
-          <li class="sidebar-item <?= strpos($current_url, 'rangefinancials') !== false ? 'active' : ''; ?>">
-            <a class="sidebar-link" href="<?=site_url();?>rangefinancials?meaction=MAIN">
-              <i class="ti ti-receipt"></i>
-              <span>Financial Reports</span>
-            </a>
+              <a class="sidebar-link" href="<?=site_url();?>rangereports">
+                  <i class="ti ti-file-report"></i>
+                  <span>Range Reports</span>
+              </a>
           </li>
           
         </ul>
@@ -612,10 +687,10 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
 
       <!-- Logout Section at Bottom -->
       <div class="sidebar-footer">
-        <a href="javascript:void(0)" class="logout-link" id="logoutBtn">
+        <button class="logout-link" id="logoutBtn">
           <i class="ti ti-logout"></i>
           <span>Logout</span>
-        </a>
+        </button>
       </div>
     </aside>
     <!-- Sidebar End -->
@@ -638,7 +713,7 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
               </li>
             </ul>
 
-            <ul class="navbar-nav flex-row align-items-center">
+            <ul class="navbar-nav flex-row align-items-center pe-4">
               <li class="nav-item dropdown">
                 <a class="nav-link pe-0" href="javascript:void(0)" id="drop1" data-bs-toggle="dropdown" aria-expanded="false">
                   <div class="d-flex align-items-center">
@@ -661,10 +736,7 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
                       </div>
                     </div>
                     <div class="d-grid py-3 px-4">
-                      <form action="<?= site_url('mylogout'); ?>" method="post" id="logoutForm">
-                        <?= csrf_field(); ?>
-                        <button type="submit" class="btn-outline-primary">Log Out</button>
-                      </form>
+                      <button class="btn-outline-primary" id="profileLogoutBtn">Log Out</button>
                     </div>
                   </div>
                 </div>
@@ -676,4 +748,3 @@ $this->cuser = $this->session->get('__xsys_myuserzicas__');
       <!-- Header End -->
 
       <div class="body-wrapper">
-        <!-- CONTENT STARTS HERE - YOUR MODULE CONTENT GOES INSIDE THIS DIV -->

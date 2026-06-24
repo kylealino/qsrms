@@ -33,188 +33,252 @@ $selectedYear = $this->request->getGet('filter_year') ?? date('Y');
 $selectedDate = $this->request->getGet('filter_date') ?? date('Y-m-d');
 
 // =============================================
-// TIME HELPERS
+// RANGE METRICS - DYNAMIC FROM DATABASE
 // =============================================
-$currentHour = (int)date('H');
-$currentMinute = (int)date('i');
-$currentTime = $currentHour + ($currentMinute / 60);
 
-// Parse time slot to decimal for comparison
-function timeToDecimal($timeStr) {
-    $parts = explode(':', $timeStr);
-    return (int)$parts[0] + ((int)$parts[1] / 60);
+// Get total transactions count
+$transCount = $this->db->query("SELECT COUNT(*) as total FROM `tbl_transactions` WHERE `status` = 'COMPLETED'")->getRow();
+$totalTransactions = $transCount->total ?? 0;
+
+// Get previous month transactions
+$prevMonth = date('m', strtotime('-1 month'));
+$prevYear = date('Y', strtotime('-1 month'));
+$prevTransCount = $this->db->query("
+    SELECT COUNT(*) as total 
+    FROM `tbl_transactions` 
+    WHERE `status` = 'COMPLETED' 
+    AND MONTH(`created_at`) = ? AND YEAR(`created_at`) = ?
+", [$prevMonth, $prevYear])->getRow();
+$prevTransactions = $prevTransCount->total ?? 0;
+
+// Calculate transactions growth
+$transactionsGrowth = $prevTransactions > 0 ? round((($totalTransactions - $prevTransactions) / $prevTransactions) * 100, 1) : 0;
+
+// Get total revenue
+$revenueQuery = $this->db->query("
+    SELECT COALESCE(SUM(`total_amount`), 0) as total 
+    FROM `tbl_transactions` 
+    WHERE `status` = 'COMPLETED' 
+    AND MONTH(`created_at`) = ? AND YEAR(`created_at`) = ?
+", [$selectedMonth, $selectedYear]);
+$totalRevenue = $revenueQuery->getRow()->total ?? 0;
+
+// Get previous month revenue
+$prevRevenueQuery = $this->db->query("
+    SELECT COALESCE(SUM(`total_amount`), 0) as total 
+    FROM `tbl_transactions` 
+    WHERE `status` = 'COMPLETED' 
+    AND MONTH(`created_at`) = ? AND YEAR(`created_at`) = ?
+", [date('m', strtotime('-1 month')), date('Y', strtotime('-1 month'))]);
+$prevMonthRevenue = $prevRevenueQuery->getRow()->total ?? 0;
+$revenueGrowth = $prevMonthRevenue > 0 ? round((($totalRevenue - $prevMonthRevenue) / $prevMonthRevenue) * 100, 1) : 0;
+
+// Get bay status from tbl_bay_status
+$bayStatusQuery = $this->db->query("
+    SELECT 
+        `bay_id`, 
+        `stage_id`, 
+        `status`, 
+        `current_transaction_id`, 
+        `updated_at` 
+    FROM `tbl_bay_status` 
+    ORDER BY `bay_id`
+");
+$bayStatusData = $bayStatusQuery->getResultArray();
+
+$totalBays = count($bayStatusData);
+$availableBays = 0;
+$occupiedBays = 0;
+$reservedBays = 0;
+$maintenanceBays = 0;
+
+$bayStatus = [];
+$bayShooters = [];
+$bayRanks = [];
+$bayCheckins = [];
+$bayDurations = [];
+
+// Get active transactions for occupied bays
+$activeTransactions = [];
+if ($totalBays > 0) {
+    $activeTransQuery = $this->db->query("
+        SELECT 
+            t.`transaction_id`,
+            t.`stage_id`,
+            t.`shooter_name`,
+            t.`shooter_type`,
+            t.`checkin_time`,
+            t.`status`,
+            t.`created_at`,
+            TIMESTAMPDIFF(HOUR, t.`checkin_time`, CURTIME()) as hours_elapsed
+        FROM `tbl_transactions` t
+        WHERE t.`status` = 'ACTIVE'
+    ");
+    $activeTransactions = $activeTransQuery->getResultArray();
+    
+    // Create lookup for shooters by stage_id
+    $shooterLookup = [];
+    foreach ($activeTransactions as $trans) {
+        $shooterLookup[$trans['stage_id']] = $trans;
+    }
 }
 
-// Check if time slot has passed
-function isTimePassed($timeStr) {
-    global $currentTime;
-    return timeToDecimal($timeStr) < $currentTime;
+foreach ($bayStatusData as $bay) {
+    $bay_id = $bay['bay_id'];
+    $status = strtolower($bay['status']);
+    $stage_id = $bay['stage_id'];
+    
+    // Count statuses
+    if ($status == 'available') {
+        $availableBays++;
+    } elseif ($status == 'reserved') {
+        $reservedBays++;
+    } elseif ($status == 'maintenance') {
+        $maintenanceBays++;
+    } else {
+        $occupiedBays++;
+    }
+    
+    $bayStatus[$bay_id] = $status;
+    
+    // Get shooter info if occupied
+    if ($status != 'available' && isset($shooterLookup[$stage_id])) {
+        $trans = $shooterLookup[$stage_id];
+        $bayShooters[$bay_id] = $trans['shooter_name'];
+        $bayRanks[$bay_id] = $trans['shooter_type'] == 'PNP' ? 'PNP' : 'Civilian';
+        $bayCheckins[$bay_id] = date('h:i A', strtotime($trans['checkin_time']));
+        
+        // Calculate duration
+        $checkinTime = new DateTime($trans['checkin_time']);
+        $now = new DateTime();
+        $diff = $checkinTime->diff($now);
+        $hours = $diff->h + ($diff->days * 24);
+        $minutes = $diff->i;
+        if ($hours > 0) {
+            $bayDurations[$bay_id] = $hours . 'hr' . ($minutes > 0 ? ' ' . $minutes . 'min' : '');
+        } else {
+            $bayDurations[$bay_id] = $minutes . 'min';
+        }
+    } elseif ($status == 'reserved') {
+        // For reserved bays, try to find next scheduled shooter
+        $nextShooter = $this->db->query("
+            SELECT `shooter_name`, `shooter_type`, `checkin_time`
+            FROM `tbl_transactions`
+            WHERE `stage_id` = ? AND `status` = 'SCHEDULED'
+            ORDER BY `checkin_time` ASC
+            LIMIT 1
+        ", [$stage_id])->getRow();
+        if ($nextShooter) {
+            $bayShooters[$bay_id] = $nextShooter->shooter_name . ' (Scheduled)';
+            $bayRanks[$bay_id] = $nextShooter->shooter_type == 'PNP' ? 'PNP' : 'Civilian';
+            $bayCheckins[$bay_id] = date('h:i A', strtotime($nextShooter->checkin_time));
+        }
+    }
 }
 
-// =============================================
-// RANGE METRICS
-// =============================================
-$totalRevenue = 284500;
-$prevMonthRevenue = 253200;
-$revenueGrowth = round((($totalRevenue - $prevMonthRevenue) / $prevMonthRevenue) * 100, 1);
+// Get total shooters today
+$todayShooters = $this->db->query("
+    SELECT COUNT(DISTINCT `transaction_id`) as total 
+    FROM `tbl_transactions` 
+    WHERE DATE(`created_at`) = CURDATE()
+")->getRow();
+$totalShootersToday = $todayShooters->total ?? 0;
 
-$totalTransactions = 1284;
-$prevTransactions = 1180;
-$transactionsGrowth = round((($totalTransactions - $prevTransactions) / $prevTransactions) * 100, 1);
+// Get currently on range
+$currentlyOnRange = $this->db->query("
+    SELECT COUNT(*) as total 
+    FROM `tbl_transactions` 
+    WHERE `status` = 'ACTIVE'
+")->getRow();
+$currentlyOnRange = $currentlyOnRange->total ?? 0;
 
-$totalBays = 10;
-$availableBays = 4;
-$occupiedBays = 5;
-$reservedBays = 1;
-$totalShootersToday = 42;
-$currentlyOnRange = 6;
-$totalQualified = 247;
-$totalFirearms = 156;
+// Get total qualified (completed transactions)
+$totalQualified = $totalTransactions;
 
+// Get total firearms (count unique transactions)
+$totalFirearms = $totalTransactions;
+
+// Range hours from settings or default
 $rangeOpen = '08:00';
 $rangeClose = '17:00';
 
-// Bay Status Data
-$bayStatus = [
-    1 => 'occupied', 2 => 'available', 3 => 'occupied',
-    4 => 'occupied', 5 => 'available', 6 => 'occupied',
-    7 => 'available', 8 => 'reserved', 9 => 'occupied',
-    10 => 'available'
-];
+// =============================================
+// QUEUE/LOBBY - PENDING SHOOTERS
+// =============================================
+$queueShootersQuery = $this->db->query("
+    SELECT 
+        `shooter_name`,
+        `shooter_type`,
+        `checkin_time`,
+        `created_at`,
+        TIMESTAMPDIFF(MINUTE, `created_at`, NOW()) as waiting_minutes
+    FROM `tbl_transactions`
+    WHERE `status` = 'PENDING' OR `status` = 'SCHEDULED'
+    ORDER BY `created_at` ASC
+    LIMIT 10
+");
+$queueData = $queueShootersQuery->getResultArray();
 
-// Bay Schedule Details
-$baySchedules = [
-    1 => [
-        '08:00' => 'Juan Dela Cruz (Civilian) - 2hrs',
-        '09:00' => 'Juan Dela Cruz (Civilian) - 2hrs',
-        '10:00' => 'Available',
-        '11:00' => 'Available',
-        '13:00' => 'Available',
-        '14:00' => 'Available',
-        '15:00' => 'Available',
-        '16:00' => 'Available'
-    ],
-    2 => [
-        '08:00' => 'Available',
-        '09:00' => 'Available',
-        '10:00' => 'Available',
-        '11:00' => 'Available',
-        '13:00' => 'PO1 Mark Tan (PNP) - 1hr',
-        '14:00' => 'Available',
-        '15:00' => 'Available',
-        '16:00' => 'Available'
-    ],
-    3 => [
-        '08:00' => 'PO3 David Cruz (PNP) - 1hr',
-        '09:00' => 'Available',
-        '10:00' => 'Available',
-        '11:00' => 'Available',
-        '13:00' => 'Available',
-        '14:00' => 'Available',
-        '15:00' => 'Available',
-        '16:00' => 'Available'
-    ],
-    4 => [
-        '08:00' => 'Maria Santos (Civilian) - 3hrs',
-        '09:00' => 'Maria Santos (Civilian) - 3hrs',
-        '10:00' => 'Maria Santos (Civilian) - 3hrs',
-        '11:00' => 'Available',
-        '13:00' => 'Available',
-        '14:00' => 'Available',
-        '15:00' => 'Available',
-        '16:00' => 'Available'
-    ],
-    5 => [
-        '08:00' => 'Available',
-        '09:00' => 'Available',
-        '10:00' => 'Available',
-        '11:00' => 'Available',
-        '13:00' => 'Available',
-        '14:00' => 'Available',
-        '15:00' => 'PO2 Sofia Mendoza (PNP) - 1hr',
-        '16:00' => 'Available'
-    ],
-    6 => [
-        '08:00' => 'Available',
-        '09:00' => 'PO2 James Reyes (PNP) - 2hrs',
-        '10:00' => 'PO2 James Reyes (PNP) - 2hrs',
-        '11:00' => 'Available',
-        '13:00' => 'Available',
-        '14:00' => 'Available',
-        '15:00' => 'Available',
-        '16:00' => 'Available'
-    ],
-    7 => [
-        '08:00' => 'Available',
-        '09:00' => 'Available',
-        '10:00' => 'Available',
-        '11:00' => 'Available',
-        '13:00' => 'Available',
-        '14:00' => 'Available',
-        '15:00' => 'Available',
-        '16:00' => 'Available'
-    ],
-    8 => [
-        '08:00' => 'Available',
-        '09:00' => 'Available',
-        '10:00' => 'Available',
-        '11:00' => 'Available',
-        '13:00' => 'Available',
-        '14:00' => 'Capt. Lim (PNP) - 1hr',
-        '15:00' => 'Available',
-        '16:00' => 'Available'
-    ],
-    9 => [
-        '08:00' => 'Available',
-        '09:00' => 'Available',
-        '10:00' => 'Available',
-        '11:00' => 'Available',
-        '13:00' => 'Available',
-        '14:00' => 'Available',
-        '15:00' => 'Available',
-        '16:00' => 'Available'
-    ],
-    10 => [
-        '08:00' => 'Available',
-        '09:00' => 'Available',
-        '10:00' => 'PO1 James Reyes (PNP) - 1hr',
-        '11:00' => 'Available',
-        '13:00' => 'Available',
-        '14:00' => 'Available',
-        '15:00' => 'Available',
-        '16:00' => 'Available'
-    ]
-];
+$queueShooters = [];
+foreach ($queueData as $q) {
+    $waiting = $q['waiting_minutes'] ?? 0;
+    $waitingText = $waiting < 60 ? $waiting . ' min' : floor($waiting/60) . 'hr ' . ($waiting % 60) . 'min';
+    $queueShooters[] = [
+        'name' => $q['shooter_name'],
+        'rank' => $q['shooter_type'],
+        'waiting_since' => date('h:i A', strtotime($q['created_at']))
+    ];
+}
 
-$timeSlots = ['08:00', '09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00'];
+// =============================================
+// RECENT ACTIVITY
+// =============================================
+$recentActivityQuery = $this->db->query("
+    SELECT 
+        t.`shooter_name`,
+        t.`shooter_type`,
+        t.`checkin_time`,
+        t.`checkout_time`,
+        t.`total_amount`,
+        t.`status`,
+        t.`stage_id`,
+        t.`created_at`,
+        b.`bay_id`,
+        CASE 
+            WHEN t.`checkout_time` IS NOT NULL THEN TIMEDIFF(t.`checkout_time`, t.`checkin_time`)
+            ELSE TIMEDIFF(NOW(), t.`checkin_time`)
+        END as duration
+    FROM `tbl_transactions` t
+    LEFT JOIN `tbl_bay_status` b ON t.`stage_id` = b.`stage_id`
+    WHERE t.`status` IN ('ACTIVE', 'COMPLETED')
+    ORDER BY t.`created_at` DESC
+    LIMIT 15
+");
+$recentData = $recentActivityQuery->getResultArray();
 
-// Schedule Data
-$schedule = [
-    ['time' => '08:00', 'name' => 'Juan Dela Cruz', 'badge' => 'Civilian', 'bay' => '01', 'detail' => '2hrs - Basic Training', 'status' => 'active', 'rank' => 'Civilian'],
-    ['time' => '08:00', 'name' => 'PO3 David Cruz', 'badge' => '#1245', 'bay' => '03', 'detail' => '1hr - Qualification', 'status' => 'active', 'rank' => 'Senior PO'],
-    ['time' => '08:00', 'name' => 'Maria Santos', 'badge' => 'Civilian', 'bay' => '04', 'detail' => '3hrs - Advanced Training', 'status' => 'active', 'rank' => 'Civilian'],
-    ['time' => '09:00', 'name' => 'PO2 James Reyes', 'badge' => '#2341', 'bay' => '06', 'detail' => '2hrs - Tactical Drills', 'status' => 'active', 'rank' => 'PO II'],
-    ['time' => '10:00', 'name' => 'PO1 James Reyes', 'badge' => '#2341', 'bay' => '10', 'detail' => '1hr - Marksmanship', 'status' => 'active', 'rank' => 'PO I'],
-    ['time' => '11:00', 'name' => 'PO3 Anna Fernandez', 'badge' => '#1567', 'bay' => '04', 'detail' => 'Next in queue', 'status' => 'pending', 'rank' => 'Senior PO'],
-    ['time' => '12:00', 'name' => 'RANGE BREAK', 'badge' => '—', 'bay' => '—', 'detail' => 'Range closed 12:00–13:00', 'status' => 'break', 'rank' => ''],
-    ['time' => '13:00', 'name' => 'PO1 Mark Tan', 'badge' => '#3421', 'bay' => '02', 'detail' => '1hr - Next in queue', 'status' => 'pending', 'rank' => 'PO I'],
-    ['time' => '14:00', 'name' => 'Capt. Lim', 'badge' => '#0017', 'bay' => '08', 'detail' => '1hr - Command Inspection', 'status' => 'pending', 'rank' => 'Captain'],
-    ['time' => '15:00', 'name' => 'PO2 Sofia Mendoza', 'badge' => '#2109', 'bay' => '05', 'detail' => '1hr - Next in queue', 'status' => 'pending', 'rank' => 'PO II'],
-    ['time' => '16:00', 'name' => 'OPEN SLOT', 'badge' => '—', 'bay' => '—', 'detail' => 'Available for booking', 'status' => 'open', 'rank' => '']
-];
-
-// Recent Activity
-// Recent Activity with Payment Amounts
-$recentActivity = [
-    ['shooter' => 'Juan Dela Cruz', 'badge' => 'Civilian', 'bay' => '01', 'checkin' => '08:00 AM', 'checkout' => '—', 'duration' => '2hrs', 'status' => 'on range', 'rank' => 'Civilian', 'amount' => 250.00],
-    ['shooter' => 'PO3 David Cruz', 'badge' => '#1245', 'bay' => '03', 'checkin' => '08:02 AM', 'checkout' => '—', 'duration' => '1hr', 'status' => 'on range', 'rank' => 'Senior PO', 'amount' => 150.00],
-    ['shooter' => 'Maria Santos', 'badge' => 'Civilian', 'bay' => '04', 'checkin' => '08:00 AM', 'checkout' => '—', 'duration' => '3hrs', 'status' => 'on range', 'rank' => 'Civilian', 'amount' => 375.00],
-    ['shooter' => 'PO2 James Reyes', 'badge' => '#2341', 'bay' => '06', 'checkin' => '09:10 AM', 'checkout' => '—', 'duration' => '2hrs', 'status' => 'on range', 'rank' => 'PO II', 'amount' => 200.00],
-    ['shooter' => 'PO1 James Reyes', 'badge' => '#2341', 'bay' => '10', 'checkin' => '10:05 AM', 'checkout' => '—', 'duration' => '1hr', 'status' => 'on range', 'rank' => 'PO I', 'amount' => 150.00],
-    ['shooter' => 'PO3 Anna Fernandez', 'badge' => '#1567', 'bay' => '04', 'checkin' => '—', 'checkout' => '—', 'duration' => '—', 'status' => 'scheduled', 'rank' => 'Senior PO', 'amount' => 0.00],
-    ['shooter' => 'PO1 John Dela Cruz', 'badge' => '#8765', 'bay' => '07', 'checkin' => '07:30 AM', 'checkout' => '08:15 AM', 'duration' => '45 min', 'status' => 'completed', 'rank' => 'PO I', 'amount' => 120.00],
-    ['shooter' => 'PO2 Rachel Tan', 'badge' => '#5432', 'bay' => '09', 'checkin' => '07:45 AM', 'checkout' => '08:30 AM', 'duration' => '45 min', 'status' => 'completed', 'rank' => 'PO II', 'amount' => 120.00]
-];
+$recentActivity = [];
+foreach ($recentData as $act) {
+    $duration = $act['duration'] ?? '00:00:00';
+    $durationParts = explode(':', $duration);
+    $hours = intval($durationParts[0] ?? 0);
+    $minutes = intval($durationParts[1] ?? 0);
+    $durationText = $hours > 0 ? $hours . 'hr' . ($minutes > 0 ? ' ' . $minutes . 'min' : '') : $minutes . 'min';
+    
+    $statusDisplay = strtolower($act['status']);
+    if ($statusDisplay == 'active') $statusDisplay = 'on range';
+    
+    $recentActivity[] = [
+        'shooter' => $act['shooter_name'],
+        'badge' => $act['shooter_type'] == 'PNP' ? 'PNP' : 'Civilian',
+        'bay' => $act['bay_id'] ? str_pad($act['bay_id'], 2, '0', STR_PAD_LEFT) : '—',
+        'checkin' => $act['checkin_time'] ? date('h:i A', strtotime($act['checkin_time'])) : '—',
+        'checkout' => $act['checkout_time'] ? date('h:i A', strtotime($act['checkout_time'])) : '—',
+        'duration' => $durationText,
+        'status' => $statusDisplay,
+        'rank' => $act['shooter_type'],
+        'amount' => floatval($act['total_amount'] ?? 0)
+    ];
+}
 
 // =============================================
 // REVENUE DATA
@@ -226,92 +290,106 @@ $allMonths = [
     '10' => 'October', '11' => 'November', '12' => 'December'
 ];
 
+// Get actual revenue data
 $revenueTrend = [];
-$monthsToShow = ($selectedMonth == 'all') ? array_keys($allMonths) : [$selectedMonth];
-
-foreach($monthsToShow as $m) {
-    $monthName = $allMonths[$m] ?? $m;
-    $baseRevenue = rand(150, 350);
-    $revenueTrend[] = [
-        'month' => substr($monthName, 0, 3),
-        'revenue' => round($baseRevenue + (rand(-20, 40)), 1)
-    ];
-}
-
-if($selectedMonth == 'all') {
-    $revenueTrend = [];
-    foreach($allMonths as $num => $name) {
-        $baseRevenue = rand(150, 350);
+if ($selectedMonth == 'all') {
+    foreach ($allMonths as $num => $name) {
+        $monthRevenue = $this->db->query("
+            SELECT COALESCE(SUM(`total_amount`), 0) as total 
+            FROM `tbl_transactions` 
+            WHERE `status` = 'COMPLETED' 
+            AND MONTH(`created_at`) = ? AND YEAR(`created_at`) = ?
+        ", [$num, $selectedYear])->getRow();
         $revenueTrend[] = [
             'month' => substr($name, 0, 3),
-            'revenue' => round($baseRevenue + (rand(-20, 40)), 1)
+            'revenue' => round($monthRevenue->total / 1000, 1)
+        ];
+    }
+} else {
+    // Get daily revenue for selected month
+    $daysInMonth = cal_days_in_month(CAL_GREGORIAN, intval($selectedMonth), intval($selectedYear));
+    for ($d = 1; $d <= min($daysInMonth, 15); $d += 2) {
+        $date = $selectedYear . '-' . str_pad($selectedMonth, 2, '0', STR_PAD_LEFT) . '-' . str_pad($d, 2, '0', STR_PAD_LEFT);
+        $dayRevenue = $this->db->query("
+            SELECT COALESCE(SUM(`total_amount`), 0) as total 
+            FROM `tbl_transactions` 
+            WHERE `status` = 'COMPLETED' 
+            AND DATE(`created_at`) = ?
+        ", [$date])->getRow();
+        $revenueTrend[] = [
+            'month' => $d,
+            'revenue' => round($dayRevenue->total / 1000, 1)
         ];
     }
 }
 
-$qualifications = [
-    ['level' => 'Expert', 'count' => 89, 'color' => '#2d3748'],
-    ['level' => 'Advanced', 'count' => 112, 'color' => '#4a5568'],
-    ['level' => 'Intermediate', 'count' => 46, 'color' => '#718096'],
-    ['level' => 'Basic', 'count' => 0, 'color' => '#a0aec0']
-];
+// If no data, add fallback
+if (empty($revenueTrend)) {
+    for ($i = 0; $i < 12; $i++) {
+        $revenueTrend[] = ['month' => substr($allMonths[str_pad($i+1, 2, '0', STR_PAD_LEFT)], 0, 3), 'revenue' => 0];
+    }
+}
+
+
 
 // =============================================
-// RANGE ASSISTANTS DATA
+// RANGE ASSISTANTS DATA - DYNAMIC
 // =============================================
-$rangeAssistants = [
-    [
-        'name' => 'PO1 Mark Reyes',
-        'badge' => '#2345',
-        'status' => 'on_duty',
-        'location' => 'Bay 01-03'
-    ],
-    [
-        'name' => 'PO2 Sarah Cruz',
-        'badge' => '#6789',
-        'status' => 'on_duty',
-        'location' => 'Bay 04-06'
-    ],
-    [
-        'name' => 'PO3 John Santos',
-        'badge' => '#3456',
-        'status' => 'break',
-        'location' => 'Break Room'
-    ],
-    [
-        'name' => 'PO1 Mike Tan',
-        'badge' => '#7890',
-        'status' => 'on_duty',
-        'location' => 'Bay 07-10'
-    ],
-    [
-        'name' => 'PO2 Anna Garcia',
-        'badge' => '#4567',
-        'status' => 'off_duty',
-        'location' => '—'
-    ],
-    [
-        'name' => 'PO3 David Lim',
-        'badge' => '#8901',
-        'status' => 'on_duty',
-        'location' => 'Range Office'
-    ],
-    [
-        'name' => 'PO1 Rachel Mendoza',
-        'badge' => '#5678',
-        'status' => 'off_duty',
-        'location' => '—'
-    ]
-];
+$assistantsQuery = $this->db->query("
+    SELECT 
+        `assistant_id`,
+        `full_name`,
+        `badge_number`,
+        `position`,
+        `status`,
+        `created_at`,
+        `updated_at`
+    FROM `tbl_range_assistants`
+    ORDER BY `assistant_id`
+");
+$assistantData = $assistantsQuery->getResultArray();
+
+$rangeAssistants = [];
+foreach ($assistantData as $assistant) {
+    $status = strtolower($assistant['status']);
+    $displayStatus = $status;
+    if ($status == 'active') $displayStatus = 'on_duty';
+    elseif ($status == 'inactive') $displayStatus = 'off_duty';
+    
+    // Try to assign location from current assignments
+    $location = '—';
+    $locQuery = $this->db->query("
+        SELECT GROUP_CONCAT(CONCAT('Bay ', b.`bay_id`) SEPARATOR ', ') as locations
+        FROM `tbl_transactions` t
+        JOIN `tbl_bay_status` b ON t.`stage_id` = b.`stage_id`
+        WHERE t.`range_assistant_id` = ? AND t.`status` = 'ACTIVE'
+    ", [$assistant['assistant_id']])->getRow();
+    if ($locQuery && $locQuery->locations) {
+        $location = $locQuery->locations;
+    } elseif ($status == 'active') {
+        $location = 'Range Area';
+    } elseif ($status == 'inactive') {
+        $location = '—';
+    }
+    
+    $rangeAssistants[] = [
+        'name' => $assistant['full_name'],
+        'badge' => $assistant['badge_number'] ?? 'N/A',
+        'status' => $displayStatus,
+        'location' => $location,
+        'position' => $assistant['position']
+    ];
+}
+
 echo view('templates/myheader.php');
 ?>
 
 <style>
     /* ============================================ */
-    /* QCPD SHOOTING RANGE - MINIMALIST DASHBOARD */
+    /* QCPD SHOOTING RANGE - PROFESSIONAL DASHBOARD */
     /* ============================================ */
     :root {
-        --bg-primary: #f7fafc;
+        --bg-primary: #f0f4f8;
         --bg-card: #ffffff;
         --text-primary: #1a202c;
         --text-secondary: #4a5568;
@@ -319,12 +397,18 @@ echo view('templates/myheader.php');
         --border-color: #e2e8f0;
         --accent: #2b6cb0;
         --accent-light: #ebf4ff;
-        --success: #2f855a;
-        --warning: #b7791f;
-        --danger: #c53030;
+        --success: #38a169;
+        --success-light: #f0fff4;
+        --warning: #d69e2e;
+        --warning-light: #fffbeb;
+        --danger: #e53e3e;
+        --danger-light: #fff5f5;
         --disabled: #e2e8f0;
         --disabled-text: #a0aec0;
         --mono: 'SF Mono', 'Menlo', 'Monaco', monospace;
+        --shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
+        --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
+        --shadow-lg: 0 8px 24px rgba(0,0,0,0.10);
     }
 
     * {
@@ -338,7 +422,7 @@ echo view('templates/myheader.php');
     }
 
     /* ============================================ */
-    /* STATUS BADGES - Updated */
+    /* STATUS BADGES */
     /* ============================================ */
     .status-badge {
         font-size: 8px;
@@ -351,14 +435,14 @@ echo view('templates/myheader.php');
 
     .status-badge.on-range,
     .status-badge.on-duty {
-        background: #f0fff4;
+        background: var(--success-light);
         color: var(--success);
         border: 1px solid #c6f6d5;
     }
 
     .status-badge.scheduled,
     .status-badge.break {
-        background: #fffbeb;
+        background: var(--warning-light);
         color: var(--warning);
         border: 1px solid #fef3c7;
     }
@@ -370,8 +454,14 @@ echo view('templates/myheader.php');
         border: 1px solid var(--border-color);
     }
 
+    .status-badge.queue {
+        background: var(--accent-light);
+        color: var(--accent);
+        border: 1px solid #bee3f8;
+    }
+
     /* ============================================ */
-    /* HEADER - BLUE BACKGROUND */
+    /* HEADER */
     /* ============================================ */
     .qcpd-top-header {
         background: #1a365d;
@@ -473,7 +563,7 @@ echo view('templates/myheader.php');
     }
 
     /* ============================================ */
-    /* FILTER SECTION - FIXED */
+    /* FILTER SECTION */
     /* ============================================ */
     .header-filter {
         display: flex;
@@ -537,10 +627,6 @@ echo view('templates/myheader.php');
         padding: 4px;
     }
 
-    .header-filter .filter-group select option:hover {
-        background: #2b6cb0;
-    }
-
     .header-filter .filter-group input[type="date"]::-webkit-calendar-picker-indicator {
         filter: invert(1);
         opacity: 0.7;
@@ -574,10 +660,6 @@ echo view('templates/myheader.php');
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
     }
 
-    .header-filter .btn-filter-header i {
-        font-size: 12px;
-    }
-
     .header-filter .btn-reset-header {
         padding: 5px 14px;
         border-radius: 4px;
@@ -598,16 +680,12 @@ echo view('templates/myheader.php');
 
     .header-filter .btn-reset-header:hover {
         background: rgba(255, 255, 255, 0.08);
-        color: #ffffff;
+        color: #fa0909;
         border-color: rgba(255, 255, 255, 0.3);
     }
 
-    .header-filter .btn-reset-header i {
-        font-size: 12px;
-    }
-
     /* ============================================ */
-    /* STAT CARDS - FLAT & MINIMAL */
+    /* STAT CARDS */
     /* ============================================ */
     .stat-card {
         background: var(--bg-card);
@@ -616,11 +694,14 @@ echo view('templates/myheader.php');
         border: 1px solid var(--border-color);
         height: 100%;
         position: relative;
-        transition: border-color 0.2s;
+        transition: all 0.2s;
+        box-shadow: var(--shadow-sm);
     }
 
     .stat-card:hover {
         border-color: var(--accent);
+        box-shadow: var(--shadow-md);
+        transform: translateY(-2px);
     }
 
     .stat-label {
@@ -705,250 +786,369 @@ echo view('templates/myheader.php');
         border-radius: 8px;
         padding: 20px 24px;
         border: 1px solid var(--border-color);
-        transition: border-color 0.2s;
+        transition: all 0.2s;
+        box-shadow: var(--shadow-sm);
     }
 
     .card-container:hover {
         border-color: var(--accent);
+        box-shadow: var(--shadow-md);
     }
 
     /* ============================================ */
-    /* BAY SCHEDULE TABLE */
+    /* BAY CARDS - PROFESSIONAL DESIGN */
     /* ============================================ */
-    .bay-schedule-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 12px;
-    }
-
-    .bay-schedule-table th {
-        background: var(--bg-primary);
-        color: var(--text-muted);
-        font-weight: 600;
-        font-size: 9px;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        padding: 8px 6px;
-        text-align: center;
-        border-bottom: 1px solid var(--border-color);
-        position: sticky;
-        top: 0;
-        z-index: 10;
-    }
-
-    .bay-schedule-table th .time-label {
-        display: block;
-    }
-
-    .bay-schedule-table th .time-status {
-        display: block;
-        font-size: 7px;
-        font-weight: 400;
-        text-transform: none;
-        letter-spacing: 0;
-        margin-top: 2px;
-    }
-
-    .bay-schedule-table th .time-status.passed {
-        color: var(--disabled-text);
-    }
-
-    .bay-schedule-table th .time-status.current {
-        color: var(--accent);
-        font-weight: 600;
-    }
-
-    .bay-schedule-table th .time-status.upcoming {
-        color: var(--success);
-    }
-
-    .bay-schedule-table td {
-        padding: 6px 4px;
-        text-align: center;
-        border-bottom: 1px solid var(--border-color);
-        vertical-align: middle;
-        transition: background-color 0.2s;
-    }
-
-    .bay-schedule-table td.passed {
-        background: #f7fafc;
-        opacity: 0.5;
+    .bay-card {
+        border-radius: 12px;
+        padding: 18px 16px;
+        height: 100%;
+        min-height: 130px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         position: relative;
+        overflow: hidden;
+        cursor: default;
+        border: 1px solid var(--border-color);
+        background: var(--bg-card);
+        box-shadow: var(--shadow-sm);
     }
 
-    .bay-schedule-table td.passed::after {
+    .bay-card::after {
         content: '';
         position: absolute;
         top: 0;
         left: 0;
         right: 0;
-        bottom: 0;
-        background: repeating-linear-gradient(
-            45deg,
-            transparent,
-            transparent 5px,
-            rgba(226, 232, 240, 0.3) 5px,
-            rgba(226, 232, 240, 0.3) 6px
-        );
-        pointer-events: none;
+        height: 3px;
+        transition: height 0.3s ease;
     }
 
-    .bay-schedule-table td.passed .slot-shooter,
-    .bay-schedule-table td.passed .slot-available,
-    .bay-schedule-table td.passed .slot-occupied,
-    .bay-schedule-table td.passed .slot-reserved {
-        opacity: 0.4;
+    .bay-card:hover {
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-lg);
     }
 
-    .bay-schedule-table td.current-slot {
-        background: var(--accent-light);
-        border-left: 2px solid var(--accent);
-        border-right: 2px solid var(--accent);
+    .bay-card:hover::after {
+        height: 4px;
     }
 
-    .bay-schedule-table td.current-slot .slot-shooter,
-    .bay-schedule-table td.current-slot .slot-available,
-    .bay-schedule-table td.current-slot .slot-occupied,
-    .bay-schedule-table td.current-slot .slot-reserved {
-        font-weight: 600;
+    /* Available Bay */
+    .bay-card.bay-available {
+        border-top: 1px solid var(--border-color);
     }
 
-    .bay-schedule-table .bay-label {
-        font-weight: 600;
-        color: var(--text-primary);
-        font-size: 12px;
-        min-width: 50px;
-        background: var(--bg-card);
-        position: sticky;
-        left: 0;
-        z-index: 5;
+    .bay-card.bay-available::after {
+        background: var(--success);
     }
 
-    .bay-schedule-table .bay-label .status-dot {
-        display: inline-block;
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        margin-right: 6px;
-    }
-
-    .bay-schedule-table .bay-label .status-dot.available { background: var(--success); }
-    .bay-schedule-table .bay-label .status-dot.occupied { background: var(--danger); }
-    .bay-schedule-table .bay-label .status-dot.reserved { background: var(--warning); }
-
-    .slot-available {
+    .bay-card.bay-available .bay-status-text {
         color: var(--success);
-        font-weight: 500;
-        font-size: 10px;
     }
 
-    .slot-occupied {
-        color: var(--danger);
-        font-weight: 500;
-        font-size: 10px;
-    }
-
-    .slot-reserved {
-        color: var(--warning);
-        font-weight: 500;
-        font-size: 10px;
-    }
-
-    .slot-shooter {
-        font-size: 10px;
-        font-weight: 500;
-        color: var(--text-primary);
-        line-height: 1.3;
-    }
-
-    .slot-shooter .duration-badge {
-        display: inline-block;
-        font-size: 8px;
-        font-weight: 600;
-        padding: 1px 6px;
-        border-radius: 4px;
-        margin-left: 2px;
-        background: var(--bg-primary);
-        color: var(--text-muted);
-        border: 1px solid var(--border-color);
-    }
-
-    .slot-shooter .type-badge {
-        display: inline-block;
-        font-size: 7px;
-        font-weight: 600;
-        padding: 1px 6px;
-        border-radius: 4px;
-        margin-left: 2px;
-        text-transform: uppercase;
-        letter-spacing: 0.3px;
-    }
-
-    .slot-shooter .type-badge.pnp {
-        background: var(--accent-light);
-        color: var(--accent);
-    }
-
-    .slot-shooter .type-badge.civilian {
-        background: #f7fafc;
-        color: var(--text-muted);
-        border: 1px solid var(--border-color);
-    }
-
-    .bay-schedule-table .time-header {
-        font-family: var(--mono);
-        font-size: 10px;
-        font-weight: 500;
+    .bay-card.bay-available .bay-number {
         color: var(--text-secondary);
     }
 
-    .bay-schedule-wrap {
-        max-height: 500px;
-        overflow-y: auto;
-        border-radius: 8px;
-        border: 1px solid var(--border-color);
+    .bay-card.bay-available .bay-status-dot {
+        background: var(--success);
+        box-shadow: 0 0 0 3px rgba(56, 161, 105, 0.15);
     }
 
-    .bay-schedule-wrap::-webkit-scrollbar {
-        width: 4px;
+    .bay-card.bay-available:hover {
+        border-color: var(--success);
+        background: var(--success-light);
     }
 
-    .bay-schedule-wrap::-webkit-scrollbar-track {
+    /* Occupied Bay */
+    .bay-card.bay-occupied {
+        border-top: 1px solid var(--border-color);
+    }
+
+    .bay-card.bay-occupied::after {
+        background: var(--danger);
+    }
+
+    .bay-card.bay-occupied .bay-status-text {
+        color: var(--danger);
+    }
+
+    .bay-card.bay-occupied .bay-number {
+        color: var(--text-secondary);
+    }
+
+    .bay-card.bay-occupied .bay-status-dot {
+        background: var(--danger);
+        box-shadow: 0 0 0 3px rgba(229, 62, 62, 0.15);
+        animation: pulse-dot-danger 2s ease-in-out infinite;
+    }
+
+    .bay-card.bay-occupied .bay-shooter {
+        color: var(--text-primary);
+    }
+
+    .bay-card.bay-occupied:hover {
+        border-color: var(--danger);
+        background: var(--danger-light);
+    }
+
+    /* Reserved Bay */
+    .bay-card.bay-reserved {
+        border-top: 1px solid var(--border-color);
+    }
+
+    .bay-card.bay-reserved::after {
+        background: var(--warning);
+    }
+
+    .bay-card.bay-reserved .bay-status-text {
+        color: var(--warning);
+    }
+
+    .bay-card.bay-reserved .bay-number {
+        color: var(--text-secondary);
+    }
+
+    .bay-card.bay-reserved .bay-status-dot {
+        background: var(--warning);
+        box-shadow: 0 0 0 3px rgba(214, 158, 46, 0.15);
+        animation: pulse-dot-warning 2s ease-in-out infinite;
+    }
+
+    .bay-card.bay-reserved:hover {
+        border-color: var(--warning);
+        background: var(--warning-light);
+    }
+
+    /* Maintenance Bay */
+    .bay-card.bay-maintenance {
+        border-top: 1px solid var(--border-color);
+    }
+
+    .bay-card.bay-maintenance::after {
+        background: var(--text-muted);
+    }
+
+    .bay-card.bay-maintenance .bay-status-text {
+        color: var(--text-muted);
+    }
+
+    .bay-card.bay-maintenance .bay-number {
+        color: var(--text-muted);
+    }
+
+    .bay-card.bay-maintenance .bay-status-dot {
+        background: var(--text-muted);
+    }
+
+    .bay-card.bay-maintenance:hover {
+        border-color: var(--text-muted);
         background: var(--bg-primary);
-        border-radius: 4px;
     }
 
-    .bay-schedule-wrap::-webkit-scrollbar-thumb {
-        background: var(--border-color);
-        border-radius: 4px;
+    /* Animations */
+    @keyframes pulse-dot-danger {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.2); opacity: 0.8; }
     }
 
-    .time-indicator {
+    @keyframes pulse-dot-warning {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.15); opacity: 0.8; }
+    }
+
+    .bay-card .bay-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+    }
+
+    .bay-card .bay-number {
+        font-weight: 600;
+        font-size: 14px;
+        font-family: var(--mono);
+        letter-spacing: 0.3px;
+    }
+
+    .bay-card .bay-status-dot {
         display: inline-block;
-        font-size: 9px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.9);
+        transition: all 0.3s ease;
+    }
+
+    .bay-card .bay-status-text {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .bay-card .bay-status-text i {
+        font-size: 14px;
+    }
+
+    .bay-card .bay-shooter {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-primary);
+        margin-top: 2px;
+        line-height: 1.3;
+    }
+
+    .bay-card .bay-details {
+        font-size: 10px;
+        color: var(--text-muted);
+        margin-top: 4px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        align-items: center;
+    }
+
+    .bay-card .bay-details i {
+        margin-right: 2px;
+        font-size: 10px;
+    }
+
+    .bay-card .bay-badge {
+        display: inline-block;
+        font-size: 8px;
         font-weight: 600;
         padding: 2px 10px;
-        border-radius: 4px;
-        margin-left: 8px;
+        border-radius: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        border: 1px solid transparent;
     }
 
-    .time-indicator.passed {
-        color: var(--disabled-text);
-        background: var(--bg-primary);
-    }
-
-    .time-indicator.current {
-        color: var(--accent);
+    .bay-card .bay-badge.pnp {
         background: var(--accent-light);
-        border: 1px solid var(--accent);
+        color: var(--accent);
+        border-color: rgba(43, 108, 176, 0.15);
     }
 
-    .time-indicator.upcoming {
-        color: var(--success);
-        background: #f0fff4;
-        border: 1px solid #c6f6d5;
+    .bay-card .bay-badge.civilian {
+        background: var(--bg-primary);
+        color: var(--text-muted);
+        border-color: var(--border-color);
     }
 
+    .bay-card .bay-time-info {
+        display: flex;
+        gap: 8px;
+        font-size: 9px;
+        color: var(--text-muted);
+        margin-top: 2px;
+        font-family: var(--mono);
+    }
+
+    .bay-card .bay-time-info span {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+    }
+
+    .bay-card .bay-time-info i {
+        font-size: 9px;
+        color: var(--text-muted);
+    }
+
+    /* Queue Card - Professional */
+    .queue-card {
+        border-radius: 12px;
+        padding: 18px 16px;
+        border: 2px dashed var(--accent);
+        height: 100%;
+        min-height: 130px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        background: var(--accent-light);
+        position: relative;
+        overflow: hidden;
+        box-shadow: var(--shadow-sm);
+    }
+
+    .queue-card:hover {
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-lg);
+        border-color: var(--accent);
+        background: #dbeafe;
+    }
+
+    .queue-card .queue-icon {
+        font-size: 28px;
+        color: var(--accent);
+        margin-bottom: 2px;
+    }
+
+    .queue-card .queue-count {
+        font-size: 26px;
+        font-weight: 700;
+        color: var(--accent);
+        font-family: var(--mono);
+    }
+
+    .queue-card .queue-label {
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--accent);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin-top: 2px;
+    }
+
+    .queue-card .queue-names {
+        font-size: 9px;
+        color: var(--text-secondary);
+        margin-top: 6px;
+        line-height: 1.8;
+        max-height: 55px;
+        overflow-y: auto;
+        width: 100%;
+    }
+
+    .queue-card .queue-names::-webkit-scrollbar {
+        width: 3px;
+    }
+
+    .queue-card .queue-names::-webkit-scrollbar-track {
+        background: rgba(0, 0, 0, 0.03);
+        border-radius: 4px;
+    }
+
+    .queue-card .queue-names::-webkit-scrollbar-thumb {
+        background: var(--accent);
+        border-radius: 4px;
+    }
+
+    .queue-card .queue-names .queue-item {
+        display: inline-block;
+        background: rgba(255, 255, 255, 0.7);
+        padding: 2px 10px;
+        border-radius: 12px;
+        margin: 2px 4px;
+        font-size: 9px;
+        font-weight: 500;
+        color: var(--text-primary);
+        border: 1px solid rgba(43, 108, 176, 0.1);
+    }
+
+    .queue-card .queue-names .queue-item small {
+        color: var(--text-muted);
+        font-weight: 400;
+    }
 
     /* ============================================ */
     /* TABLES */
@@ -998,15 +1198,11 @@ echo view('templates/myheader.php');
 
     .legend-dot {
         display: inline-block;
-        width: 8px;
-        height: 8px;
+        width: 10px;
+        height: 10px;
         border-radius: 50%;
         margin-right: 4px;
-    }
-
-    .legend-dot.passed {
-        background: var(--disabled);
-        border: 1px solid var(--border-color);
+        border: 1px solid rgba(0, 0, 0, 0.05);
     }
 
     /* ============================================ */
@@ -1020,6 +1216,31 @@ echo view('templates/myheader.php');
         font-weight: 600;
         border: 1px solid var(--border-color);
         background: var(--bg-primary);
+    }
+
+    /* ============================================ */
+    /* TYPE BADGES */
+    /* ============================================ */
+    .type-badge {
+        display: inline-block;
+        font-size: 7px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-left: 2px;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+    }
+
+    .type-badge.pnp {
+        background: var(--accent-light);
+        color: var(--accent);
+    }
+
+    .type-badge.civilian {
+        background: #f7fafc;
+        color: var(--text-muted);
+        border: 1px solid var(--border-color);
     }
 
     /* ============================================ */
@@ -1046,16 +1267,6 @@ echo view('templates/myheader.php');
             font-size: 11px;
             padding: 4px 8px;
             height: 30px;
-        }
-        
-        .bay-schedule-table {
-            font-size: 10px;
-        }
-        .bay-schedule-table td, .bay-schedule-table th {
-            padding: 4px 3px;
-        }
-        .slot-shooter {
-            font-size: 9px;
         }
     }
 
@@ -1097,14 +1308,13 @@ echo view('templates/myheader.php');
             height: 28px;
         }
         
-        .bay-schedule-wrap {
-            max-height: 350px;
+        .bay-card {
+            min-height: 120px;
+            padding: 14px 12px;
         }
-        .bay-schedule-table .time-header {
-            font-size: 9px;
-        }
-        .slot-available, .slot-occupied, .slot-reserved {
-            font-size: 8px;
+        
+        .bay-card .bay-shooter {
+            font-size: 13px;
         }
     }
 
@@ -1153,32 +1363,6 @@ echo view('templates/myheader.php');
             font-size: 9px;
             padding: 3px 10px;
             height: 26px;
-        }
-        
-        .bay-schedule-table {
-            font-size: 8px;
-        }
-        .bay-schedule-table td, .bay-schedule-table th {
-            padding: 3px 2px;
-        }
-        .bay-schedule-table .bay-label {
-            font-size: 10px;
-            min-width: 35px;
-        }
-        .slot-shooter {
-            font-size: 7px;
-        }
-        .slot-shooter .duration-badge {
-            font-size: 6px;
-            padding: 0 4px;
-        }
-        .slot-shooter .type-badge {
-            font-size: 6px;
-            padding: 0 4px;
-        }
-        .time-indicator {
-            font-size: 7px;
-            padding: 1px 6px;
         }
     }
 </style>
@@ -1262,14 +1446,14 @@ echo view('templates/myheader.php');
             <div class="stat-card">
                 <div class="stat-label"><i class="bi bi-coin"></i> Revenue</div>
                 <div class="stat-value">₱<?= number_format($totalRevenue) ?></div>
-                <div class="stat-sub"><span class="up">↑ <?= $revenueGrowth ?>%</span> vs last month</div>
+                <div class="stat-sub"><span class="<?= $revenueGrowth >= 0 ? 'up' : 'down' ?>"><?= $revenueGrowth >= 0 ? '↑' : '↓' ?> <?= abs($revenueGrowth) ?>%</span> vs last month</div>
             </div>
         </div>
         <div class="col-xl-3 col-md-6">
             <div class="stat-card">
                 <div class="stat-label"><i class="bi bi-receipt"></i> Transactions</div>
                 <div class="stat-value"><?= number_format($totalTransactions) ?></div>
-                <div class="stat-sub"><span class="up">↑ <?= $transactionsGrowth ?>%</span> this month</div>
+                <div class="stat-sub"><span class="<?= $transactionsGrowth >= 0 ? 'up' : 'down' ?>"><?= $transactionsGrowth >= 0 ? '↑' : '↓' ?> <?= abs($transactionsGrowth) ?>%</span> this month</div>
             </div>
         </div>
         <div class="col-xl-3 col-md-6">
@@ -1279,6 +1463,9 @@ echo view('templates/myheader.php');
                 <div class="stat-sub">
                     <span class="text-danger">●</span> <?= $occupiedBays ?> occupied · 
                     <span class="text-warning">●</span> <?= $reservedBays ?> reserved
+                    <?php if ($maintenanceBays > 0): ?>
+                        · <span class="text-muted">●</span> <?= $maintenanceBays ?> maintenance
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -1292,130 +1479,177 @@ echo view('templates/myheader.php');
     </div>
 
     <!-- ============================================ -->
-    <!-- BAY SCHEDULE -->
+    <!-- BAY DASHBOARD - PROFESSIONAL DESIGN -->
     <!-- ============================================ -->
     <div class="row g-4 mb-4">
         <div class="col-12">
             <div class="card-container">
                 <div class="section-title">
-                    <i class="bi bi-table"></i> Bay Schedule
-                    <span class="badge-count"><?= $totalBays ?> Bays</span>
-                    <span class="badge-count">Available: <?= $availableBays ?></span>
-                    <span class="badge-count">Occupied: <?= $occupiedBays ?></span>
-                    <span class="badge-count">Reserved: <?= $reservedBays ?></span>
+                    <i class="bi bi-grid-3x3-gap-fill"></i> Bay Status 
+                    <span class="badge-count"><?= $totalBays ?> Total</span>
+                    <span class="badge-count" style="background: var(--success); color: white; border-color: var(--success);">
+                        <?= $availableBays ?> Available
+                    </span>
+                    <span class="badge-count" style="background: var(--danger); color: white; border-color: var(--danger);">
+                        <?= $occupiedBays ?> Occupied
+                    </span>
+                    <span class="badge-count" style="background: var(--warning); color: white; border-color: var(--warning);">
+                        <?= $reservedBays ?> Reserved
+                    </span>
+                    <?php if ($maintenanceBays > 0): ?>
+                    <span class="badge-count" style="background: var(--text-muted); color: white; border-color: var(--text-muted);">
+                        <?= $maintenanceBays ?> Maintenance
+                    </span>
+                    <?php endif; ?>
                     <span class="badge-count current-time">
                         <i class="bi bi-clock"></i> <?= date('h:i A') ?>
                     </span>
-                    <span class="time-indicator <?= 
-                        date('H') < 8 ? 'upcoming' : 
-                        (date('H') >= 8 && date('H') < 17 ? 'current' : 'passed') 
-                    ?>">
-                        <?= date('H') < 8 ? '⏳ Not yet open' : (date('H') >= 8 && date('H') < 17 ? '🟢 Live' : '🔒 Closed') ?>
-                    </span>
                 </div>
                 
-                <div class="bay-schedule-wrap">
-                    <table class="bay-schedule-table">
-                        <thead>
-                            <tr>
-                                <th style="min-width: 70px; position: sticky; left: 0; z-index: 11; background: var(--bg-primary);">Bay</th>
-                                <?php foreach($timeSlots as $time): 
-                                    $timePassed = isTimePassed($time);
-                                    $timeDecimal = timeToDecimal($time);
-                                    $isCurrent = abs($timeDecimal - $currentTime) < 0.5;
-                                ?>
-                                <th>
-                                    <span class="time-label"><?= $time ?></span>
-                                    <span class="time-status <?= $timePassed ? 'passed' : ($isCurrent ? 'current' : 'upcoming') ?>">
-                                        <?= $timePassed ? '✓ passed' : ($isCurrent ? '● current' : '⌛ upcoming') ?>
-                                    </span>
-                                </th>
-                                <?php endforeach; ?>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php for($bay = 1; $bay <= $totalBays; $bay++): 
-                                $status = $bayStatus[$bay] ?? 'available';
-                                $schedules = $baySchedules[$bay] ?? [];
-                            ?>
-                            <tr>
-                                <td class="bay-label">
-                                    <span class="status-dot <?= $status ?>"></span>
-                                    <?= str_pad($bay, 2, '0', STR_PAD_LEFT) ?>
-                                </td>
-                                <?php foreach($timeSlots as $time): 
-                                    $slotValue = $schedules[$time] ?? 'Available';
-                                    $isAvailable = ($slotValue == 'Available' || $slotValue == 'Open Slot');
-                                    $isReserved = ($slotValue == 'Reserved' || strpos($slotValue, 'Reserved') !== false);
-                                    $timePassed = isTimePassed($time);
-                                    $timeDecimal = timeToDecimal($time);
-                                    $isCurrent = abs($timeDecimal - $currentTime) < 0.5;
-                                    
-                                    $tdClass = '';
-                                    if($timePassed) {
-                                        $tdClass = 'passed';
-                                    } elseif($isCurrent) {
-                                        $tdClass = 'current-slot';
-                                    }
-                                ?>
-                                <td class="<?= $tdClass ?>">
-                                    <?php if($timePassed): ?>
-                                        <span style="color: var(--disabled-text); font-size: 9px;">—</span>
-                                    <?php elseif(!$isAvailable && !$isReserved): ?>
-                                        <?php 
-                                            $parts = explode(' - ', $slotValue);
-                                            $name = $parts[0] ?? $slotValue;
-                                            $duration = $parts[1] ?? '1hr';
-                                            
-                                            $type = 'PNP';
-                                            $typeClass = 'pnp';
-                                            if(strpos($name, 'Civilian') !== false) {
-                                                $type = 'Civilian';
-                                                $typeClass = 'civilian';
-                                            }
-                                            
-                                            $displayName = str_replace(' (Civilian)', '', $name);
-                                            $displayName = str_replace(' (PNP)', '', $displayName);
-                                        ?>
-                                        <div class="slot-shooter">
-                                            <?= htmlspecialchars($displayName) ?>
-                                            <span class="type-badge <?= $typeClass ?>"><?= $type ?></span>
-                                            <span class="duration-badge"><?= htmlspecialchars($duration) ?></span>
+                <div class="row g-3">
+                    <?php for($bay = 1; $bay <= $totalBays; $bay++): 
+                        $status = $bayStatus[$bay] ?? 'available';
+                        $shooter = $bayShooters[$bay] ?? null;
+                        $rank = $bayRanks[$bay] ?? null;
+                        $checkin = $bayCheckins[$bay] ?? null;
+                        $duration = $bayDurations[$bay] ?? null;
+                        
+                        $statusText = 'Available';
+                        $statusIcon = 'bi-check-circle';
+                        $cardClass = 'bay-available';
+                        $statusColor = 'var(--success)';
+                        
+                        if($status == 'occupied') {
+                            $statusText = 'Occupied';
+                            $statusIcon = 'bi-x-circle';
+                            $cardClass = 'bay-occupied';
+                            $statusColor = 'var(--danger)';
+                        } elseif($status == 'reserved') {
+                            $statusText = 'Reserved';
+                            $statusIcon = 'bi-clock';
+                            $cardClass = 'bay-reserved';
+                            $statusColor = 'var(--warning)';
+                        } elseif($status == 'maintenance') {
+                            $statusText = 'Maintenance';
+                            $statusIcon = 'bi-tools';
+                            $cardClass = 'bay-maintenance';
+                            $statusColor = 'var(--text-muted)';
+                        }
+                        
+                        $rankClass = ($rank == 'Civilian') ? 'civilian' : 'pnp';
+                    ?>
+                    <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+                        <div class="bay-card <?= $cardClass ?>">
+                            <div class="bay-header">
+                                <span class="bay-number">Bay <?= str_pad($bay, 2, '0', STR_PAD_LEFT) ?></span>
+                                <span class="bay-status-dot"></span>
+                            </div>
+                            
+                            <?php if($status == 'available'): ?>
+                                <div>
+                                    <div class="bay-status-text">
+                                        <i class="bi <?= $statusIcon ?>"></i> <?= $statusText ?>
+                                    </div>
+                                    <div class="bay-details">
+                                        <i class="bi bi-check-circle"></i> Ready for booking
+                                    </div>
+                                </div>
+                            <?php elseif($status == 'maintenance'): ?>
+                                <div>
+                                    <div class="bay-status-text">
+                                        <i class="bi <?= $statusIcon ?>"></i> <?= $statusText ?>
+                                    </div>
+                                    <div class="bay-details">
+                                        <i class="bi bi-tools"></i> Under maintenance
+                                    </div>
+                                </div>
+                            <?php elseif($status == 'reserved'): ?>
+                                <div>
+                                    <div class="bay-status-text">
+                                        <i class="bi <?= $statusIcon ?>"></i> <?= $statusText ?>
+                                    </div>
+                                    <?php if ($shooter): ?>
+                                        <div class="bay-shooter" style="font-size: 12px;"><?= htmlspecialchars($shooter) ?></div>
+                                        <?php if ($rank): ?>
+                                        <div class="bay-details">
+                                            <span class="bay-badge <?= $rankClass ?>"><?= htmlspecialchars($rank) ?></span>
                                         </div>
-                                    <?php elseif($isReserved): ?>
-                                        <span class="slot-reserved">Reserved</span>
+                                        <?php endif; ?>
                                     <?php else: ?>
-                                        <span class="slot-available">Available</span>
+                                        <div class="bay-details">
+                                            <i class="bi bi-clock"></i> Reserved for next shooter
+                                        </div>
                                     <?php endif; ?>
-                                </td>
-                                <?php endforeach; ?>
-                            </tr>
-                            <?php endfor; ?>
-                        </tbody>
-                    </table>
+                                </div>
+                            <?php else: ?>
+                                <div>
+                                    <div class="bay-status-text">
+                                        <i class="bi <?= $statusIcon ?>"></i> <?= $statusText ?>
+                                    </div>
+                                    <div class="bay-shooter"><?= htmlspecialchars($shooter) ?></div>
+                                    <?php if ($rank): ?>
+                                    <div class="bay-details">
+                                        <span class="bay-badge <?= $rankClass ?>"><?= htmlspecialchars($rank) ?></span>
+                                    </div>
+                                    <?php endif; ?>
+                                    <div class="bay-time-info">
+                                        <?php if($checkin): ?>
+                                            <span><i class="bi bi-clock"></i> <?= $checkin ?></span>
+                                        <?php endif; ?>
+                                        <?php if($duration): ?>
+                                            <span><i class="bi bi-hourglass"></i> <?= $duration ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <?php endfor; ?>
+                    
+                    <!-- Queue/Lobby Card -->
+                    <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+                        <div class="queue-card">
+                            <div class="queue-icon">
+                                <i class="bi bi-people"></i>
+                            </div>
+                            <div class="queue-count"><?= count($queueShooters) ?></div>
+                            <div class="queue-label">In Queue / Lobby</div>
+                            <div class="queue-names">
+                                <?php if (empty($queueShooters)): ?>
+                                    <span class="queue-item" style="background: transparent; border: none; color: var(--text-muted);">
+                                        No pending shooters
+                                    </span>
+                                <?php else: ?>
+                                    <?php foreach($queueShooters as $q): ?>
+                                        <span class="queue-item">
+                                            <?= htmlspecialchars($q['name']) ?>
+                                            <small>(<?= $q['waiting_since'] ?>)</small>
+                                        </span>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 
                 <div class="legend">
                     <span class="legend-item"><span class="legend-dot" style="background: var(--success);"></span> Available</span>
                     <span class="legend-item"><span class="legend-dot" style="background: var(--danger);"></span> Occupied</span>
                     <span class="legend-item"><span class="legend-dot" style="background: var(--warning);"></span> Reserved</span>
-                    <span class="legend-item"><span class="legend-dot passed"></span> Passed</span>
-                    <span class="legend-item"><span class="legend-dot" style="background: var(--accent); border: 2px solid var(--accent);"></span> Current</span>
-                    <span class="legend-item"><i class="bi bi-clock me-1"></i> Each slot = 1 hour</span>
-                    <span class="legend-item"><span class="duration-badge">1hr</span> <span class="duration-badge">2hr</span> <span class="duration-badge">3hr</span> Duration</span>
-                    <span class="legend-item"><span class="type-badge pnp">PNP</span> <span class="type-badge civilian">Civilian</span> Type</span>
+                    <span class="legend-item"><span class="legend-dot" style="background: var(--text-muted);"></span> Maintenance</span>
+                    <span class="legend-item"><span class="legend-dot" style="background: var(--accent); border: 2px solid var(--accent);"></span> Queue</span>
+                    <span class="legend-item"><i class="bi bi-clock me-1"></i> Real-time occupancy</span>
+                    <span class="legend-item"><i class="bi bi-people me-1"></i> <?= count($queueShooters) ?> waiting</span>
                 </div>
             </div>
         </div>
     </div>
 
-        <!-- ============================================ -->
-    <!-- RECENT ACTIVITY -->
+
+    <!-- ============================================ -->
+    <!-- RECENT TRANSACTIONS & RANGE ASSISTANTS -->
     <!-- ============================================ -->
     <div class="row g-4">
-        <!-- ============================================ -->
-        <!-- RECENT TRANSACTIONS WITH PAYMENTS -->
-        <!-- ============================================ -->
         <div class="col-6">
             <div class="card-container">
                 <div class="section-title">
@@ -1440,28 +1674,36 @@ echo view('templates/myheader.php');
                             </tr>
                         </thead>
                         <tbody>
-                            <?php foreach($recentActivity as $act): ?>
-                            <tr>
-                                <td><strong><?= htmlspecialchars($act['shooter']) ?></strong></td>
-                                <td><span class="type-badge <?= strtolower($act['rank']) == 'civilian' ? 'civilian' : 'pnp' ?>"><?= htmlspecialchars($act['rank']) ?></span></td>
-                                <td><?= $act['bay'] ?></td>
-                                <td><?= $act['checkin'] ?></td>
-                                <td><?= $act['checkout'] ?></td>
-                                <td><?= $act['duration'] ?></td>
-                                <td>
-                                    <span style="font-family: var(--mono); font-weight: 600; color: var(--text-primary); font-size: 12px;">
-                                        ₱<?= number_format($act['amount'], 2) ?>
-                                    </span>
-                                </td>
-                                <td>
-                                    <span class="status-badge <?= 
-                                        $act['status'] == 'on range' ? 'on-range' : 
-                                        ($act['status'] == 'scheduled' ? 'scheduled' : 'completed') 
-                                    ?>"><?= $act['status'] ?></span>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
+                            <?php if (empty($recentActivity)): ?>
+                                <tr>
+                                    <td colspan="8" class="text-center text-muted">No recent transactions</td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach($recentActivity as $act): ?>
+                                <tr>
+                                    <td><strong><?= htmlspecialchars($act['shooter']) ?></strong></td>
+                                    <td><span class="type-badge <?= strtolower($act['rank']) == 'civilian' ? 'civilian' : 'pnp' ?>"><?= htmlspecialchars($act['rank']) ?></span></td>
+                                    <td><?= $act['bay'] ?></td>
+                                    <td><?= $act['checkin'] ?></td>
+                                    <td><?= $act['checkout'] ?></td>
+                                    <td><?= $act['duration'] ?></td>
+                                    <td>
+                                        <span style="font-family: var(--mono); font-weight: 600; color: var(--text-primary); font-size: 12px;">
+                                            ₱<?= number_format($act['amount'], 2) ?>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="status-badge <?= 
+                                            $act['status'] == 'on range' ? 'on-range' : 
+                                            ($act['status'] == 'queue' ? 'queue' :
+                                            ($act['status'] == 'scheduled' ? 'scheduled' : 'completed')) 
+                                        ?>"><?= $act['status'] ?></span>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
                         </tbody>
+                        <?php if (!empty($recentActivity)): ?>
                         <tfoot>
                             <tr style="background: var(--bg-primary); font-weight: 600;">
                                 <td colspan="6" style="text-align: right; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">
@@ -1473,12 +1715,12 @@ echo view('templates/myheader.php');
                                 <td></td>
                             </tr>
                         </tfoot>
+                        <?php endif; ?>
                     </table>
                 </div>
             </div>
         </div>
         <div class="col-sm-6">
-
             <div class="card-container">
                 <div class="section-title">
                     <i class="bi bi-people"></i> Range Assistants 
@@ -1492,29 +1734,39 @@ echo view('templates/myheader.php');
                         <thead>
                             <tr>
                                 <th>Name</th>
+                                <th>Position</th>
                                 <th>Status</th>
                                 <th>Location</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <?php foreach($rangeAssistants as $assistant): ?>
-                            <tr>
-                                <td>
-                                    <strong><?= htmlspecialchars($assistant['name']) ?></strong>
-                                    <div style="font-size: 9px; color: var(--text-muted);">
-                                        <?= htmlspecialchars($assistant['badge']) ?>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="status-badge <?= $assistant['status'] == 'on_duty' ? 'on-range' : ($assistant['status'] == 'break' ? 'scheduled' : 'completed') ?>">
-                                        <?= $assistant['status'] == 'on_duty' ? '● On Duty' : ($assistant['status'] == 'break' ? '⏸ Break' : '◌ Off Duty') ?>
-                                    </span>
-                                </td>
-                                <td style="font-size: 11px; color: var(--text-secondary);">
-                                    <?= htmlspecialchars($assistant['location']) ?>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
+                            <?php if (empty($rangeAssistants)): ?>
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted">No range assistants found</td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach($rangeAssistants as $assistant): ?>
+                                <tr>
+                                    <td>
+                                        <strong><?= htmlspecialchars($assistant['name']) ?></strong>
+                                        <div style="font-size: 9px; color: var(--text-muted);">
+                                            <?= htmlspecialchars($assistant['badge']) ?>
+                                        </div>
+                                    </td>
+                                    <td style="font-size: 11px; color: var(--text-secondary);">
+                                        <?= htmlspecialchars($assistant['position'] ?? '—') ?>
+                                    </td>
+                                    <td>
+                                        <span class="status-badge <?= $assistant['status'] == 'on_duty' ? 'on-range' : ($assistant['status'] == 'break' ? 'scheduled' : 'completed') ?>">
+                                            <?= $assistant['status'] == 'on_duty' ? '● On Duty' : ($assistant['status'] == 'break' ? '⏸ Break' : '◌ Off Duty') ?>
+                                        </span>
+                                    </td>
+                                    <td style="font-size: 11px; color: var(--text-secondary);">
+                                        <?= htmlspecialchars($assistant['location']) ?>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
@@ -1522,10 +1774,8 @@ echo view('templates/myheader.php');
                     <i class="bi bi-info-circle"></i> <?= count(array_filter($rangeAssistants, function($a) { return $a['status'] == 'on_duty'; })) ?> assistants currently on duty
                 </div>
             </div>
-
         </div>
     </div>
-
 
 </div>
 
@@ -1533,60 +1783,67 @@ echo view('templates/myheader.php');
 <script>
     // Revenue Chart
     const revenueData = <?= json_encode($revenueTrend) ?>;
-    new Chart(document.getElementById('revenueChart'), {
-        type: 'line',
-        data: {
-            labels: revenueData.map(d => d.month),
-            datasets: [{
-                label: 'Revenue (₱K)',
-                data: revenueData.map(d => d.revenue),
-                borderColor: '#2b6cb0',
-                backgroundColor: 'rgba(43, 108, 176, 0.04)',
-                borderWidth: 2,
-                pointRadius: 3,
-                pointBackgroundColor: '#2b6cb0',
-                pointBorderColor: '#ffffff',
-                pointBorderWidth: 1.5,
-                tension: 0.3,
-                fill: true
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            plugins: { 
-                legend: { display: false },
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            return '₱' + context.parsed.y + 'K';
+    
+    // Only create chart if there's data and container exists
+    if (document.getElementById('revenueChart') && revenueData.length > 0) {
+        new Chart(document.getElementById('revenueChart'), {
+            type: 'line',
+            data: {
+                labels: revenueData.map(d => d.month),
+                datasets: [{
+                    label: 'Revenue (₱K)',
+                    data: revenueData.map(d => d.revenue),
+                    borderColor: '#2b6cb0',
+                    backgroundColor: 'rgba(43, 108, 176, 0.04)',
+                    borderWidth: 2,
+                    pointRadius: 3,
+                    pointBackgroundColor: '#2b6cb0',
+                    pointBorderColor: '#ffffff',
+                    pointBorderWidth: 1.5,
+                    tension: 0.3,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: { 
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return '₱' + context.parsed.y + 'K';
+                            }
                         }
                     }
-                }
-            },
-            scales: { 
-                y: { 
-                    ticks: { callback: (v) => '₱' + v + 'K' },
-                    grid: { color: 'rgba(0,0,0,0.04)' }
                 },
-                x: { grid: { display: false } }
+                scales: { 
+                    y: { 
+                        ticks: { callback: (v) => '₱' + v + 'K' },
+                        grid: { color: 'rgba(0,0,0,0.04)' }
+                    },
+                    x: { grid: { display: false } }
+                }
             }
-        }
-    });
+        });
+    }
 
     // Live Clock Update
     function updateClock() {
         const now = new Date();
         const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-        const elements = document.querySelectorAll('.info-item .bi-clock-history');
-        elements.forEach(el => {
-            if (el.parentElement) {
-                el.parentElement.innerHTML = '<i class="bi bi-clock-history"></i> ' + timeStr;
-            }
-        });
+        const clockElement = document.getElementById('liveClock');
+        if (clockElement) {
+            clockElement.textContent = timeStr;
+        }
     }
     updateClock();
     setInterval(updateClock, 30000);
+
+    // Auto-refresh bay status every 30 seconds (optional)
+    setTimeout(function() {
+        location.reload();
+    }, 300000); // Refresh every 5 minutes
 </script>
 
 <?php echo view('templates/myfooter.php'); ?>

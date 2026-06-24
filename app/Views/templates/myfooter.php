@@ -1,9 +1,41 @@
-
 <!-- End footer -->
 
 </div> <!-- Close body-wrapper -->
 </div> <!-- Close page-wrapper -->
 </div> <!-- Close main-wrapper -->
+
+<!-- ============================================ -->
+<!-- LOGOUT CONFIRMATION MODAL -->
+<!-- ============================================ -->
+<div class="modal fade logout-modal" id="logoutModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="ti ti-logout me-2"></i> Confirm Logout
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center py-4">
+                <i class="ti ti-alert-triangle" style="font-size: 48px; color: #dc2626; opacity: 0.6; margin-bottom: 16px;"></i>
+                <h4 class="mb-2">Are you sure?</h4>
+                <p class="text-muted mb-0">You are about to log out of the QCPD Shooting Range Management System.</p>
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="ti ti-x me-1"></i> Cancel
+                </button>
+                <form action="<?= site_url('mylogout'); ?>" method="post" id="logoutForm">
+                    <?= csrf_field(); ?>
+                    <button type="submit" class="btn btn-danger">
+                        <i class="ti ti-logout me-1"></i> Logout
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Toastr CSS -->
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
 <!-- Toastr JS -->
@@ -34,13 +66,16 @@ document.addEventListener('DOMContentLoaded', function() {
   const closeSidebar = document.getElementById('closeSidebar');
   const sidebarToggle = document.getElementById('sidebarToggle');
   const logoutBtn = document.getElementById('logoutBtn');
+  const profileLogoutBtn = document.getElementById('profileLogoutBtn');
   const logoutForm = document.getElementById('logoutForm');
   const currentUrl = window.location.href;
-    document.querySelectorAll('.sidebar-item a').forEach(link => {
-      if (link.href === currentUrl) {
-        link.parentElement.classList.add('active');
-      }
-    });
+  
+  document.querySelectorAll('.sidebar-item a').forEach(link => {
+    if (link.href === currentUrl) {
+      link.parentElement.classList.add('active');
+    }
+  });
+  
   // Desktop sidebar toggle (collapse/expand)
   if (sidebarToggle) {
     sidebarToggle.addEventListener('click', function() {
@@ -71,17 +106,37 @@ document.addEventListener('DOMContentLoaded', function() {
     overlay.addEventListener('click', closeSidebarMenu);
   }
 
-  // Logout confirmation
+  // ============================================ //
+  // LOGOUT MODAL TRIGGER - Sidebar Logout
+  // ============================================ //
   if (logoutBtn) {
     logoutBtn.addEventListener('click', function(e) {
       e.preventDefault();
-      if (confirm('Are you sure you want to logout?')) {
-        if (logoutForm) {
-          logoutForm.submit();
-        }
-      }
+      var logoutModal = new bootstrap.Modal(document.getElementById('logoutModal'));
+      logoutModal.show();
     });
   }
+
+  // ============================================ //
+  // LOGOUT MODAL TRIGGER - Profile Dropdown Logout
+  // ============================================ //
+  if (profileLogoutBtn) {
+    profileLogoutBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      var logoutModal = new bootstrap.Modal(document.getElementById('logoutModal'));
+      logoutModal.show();
+    });
+  }
+
+  // Close mobile sidebar when a link is clicked
+  document.querySelectorAll('.sidebar-link').forEach(link => {
+    link.addEventListener('click', function() {
+      if (window.innerWidth <= 768) {
+        sidebar.classList.remove('open');
+        if (overlay) overlay.classList.remove('active');
+      }
+    });
+  });
 });
 </script>
 </body>
