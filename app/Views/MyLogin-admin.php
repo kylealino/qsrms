@@ -599,7 +599,7 @@
         <span class="module-tag">Facility</span>
       </div>
       <div class="feature-item">
-        <i class="bi bi-gun"></i>
+        <i class="bi bi-shield"></i>
         <span><strong>Firearms &amp; Ammo</strong></span>
         <span class="module-tag">Inventory</span>
       </div>
